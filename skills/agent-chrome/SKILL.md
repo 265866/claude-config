@@ -13,7 +13,7 @@ An official CLI or API that already authenticates, such as `gh`, comes first whe
 
 Use a worker even when a subagent looks simpler. The worker reads page text that anyone can write, so it must not hold the tools this session has.
 
-Only the script and its workers touch the agent Chrome. Never launch it, close it, or attach another tool to its profile yourself, and never point automation at the user's everyday browser or its profiles to borrow their sign-ins.
+Only the script, its workers, and an approved service attached to a held profile (see Hold a profile open) touch the agent Chrome. Never launch it, close it, or attach another tool to its profile yourself, and never point automation at the user's everyday browser or its profiles to borrow their sign-ins.
 
 ## Which machine runs it
 
@@ -55,9 +55,9 @@ Each profile is a separate Chrome with its own sign-ins, cookies, and locks, so 
 - `default`: pages that need the user's sign-ins, unless the user named another profile for that account.
 - Another profile only when the user set one up for a purpose, such as `marketplace`, or asked for one. Do not invent profiles per task, because in November 2026 testing eBay and Amazon blocked fresh profiles and served the long-used `default`.
 
-The script starts the agent Chrome out of the user's way, runs the worker, and closes Chrome when the last worker on that profile finishes, because an open debugging port lets any local process read its cookies. On redwood it starts Chrome on the VM's desktop over SSH and reaches the debugging port through an SSH tunnel that lives as long as that Chrome. A watchdog stops the worker if the run is killed, and closes Chrome when no other worker uses it. The worker runs as `claude -p` in restricted mode with an empty config directory, the Chrome DevTools MCP tools, and `Read` and `Grep` for snapshots too large to return directly. It has no JavaScript evaluation, network, performance, emulation, memory, screenshot, `select_page`, Lighthouse, or file upload tools. It stops after `--timeout` seconds, 300 at most and by default. Start runs from a Claude Code session, because the worker reaches the model through this session's API settings.
+The script starts the agent Chrome out of the user's way, runs the worker, and closes Chrome when the last worker on that profile finishes, unless a hold keeps it open (see Hold a profile open), because an open debugging port lets any local process read its cookies. On redwood it starts Chrome on the VM's desktop over SSH and reaches the debugging port through an SSH tunnel that lives as long as that Chrome. A watchdog stops the worker if the run is killed, and closes Chrome when no other worker uses it. The worker runs as `claude -p` in restricted mode with an empty config directory, the Chrome DevTools MCP tools, and `Read` and `Grep` for snapshots too large to return directly. It has no JavaScript evaluation, network, performance, emulation, memory, screenshot, `select_page`, Lighthouse, or file upload tools. It stops after `--timeout` seconds, 300 at most and by default. Start runs from a Claude Code session, because the worker reaches the model through this session's API settings.
 
-Up to 4 workers run at once on one profile and share its Chrome, each in its own tabs, and up to 8 across all profiles on one machine (`AGENT_CHROME_MAX_WORKERS` and `AGENT_CHROME_MAX_TOTAL` change the limits). Run independent reads in parallel by starting each run in the background with its own brief and handling each result as it arrives. Put a few pages from one site or source in one brief. Split larger sets into separate runs, because a timed-out run returns none of the pages it read. Keep parallel runs on one site to two or three, because sites rate-limit and flag bursts from one account. A run waits for a free worker slot, in no fixed order, and reports `busy` after about 3 minutes at the default timeout.
+Up to 4 workers run at once on one profile and share its Chrome, each in its own tabs, and up to 8 across all profiles on one machine (`AGENT_CHROME_MAX_WORKERS` and `AGENT_CHROME_MAX_TOTAL` change the limits). A hold takes one of those slots. Rarely, two profile names share one set of slots and wait for each other. Run independent reads in parallel by starting each run in the background with its own brief and handling each result as it arrives. Put a few pages from one site or source in one brief. Split larger sets into separate runs, because a timed-out run returns none of the pages it read. Keep parallel runs on one site to two or three, because sites rate-limit and flag bursts from one account. A run waits for a free worker slot, in no fixed order, and reports `busy` after about 3 minutes at the default timeout.
 
 The script prints one JSON object:
 
@@ -65,7 +65,53 @@ The script prints one JSON object:
 - `host`: present with `hand_off`. It names the machine that holds the agent Chrome, from `AGENT_CHROME_HOST`.
 - `worker`: the useful part of the worker's Claude Code JSON output. Its report is the text in `worker.result`, sometimes wrapped in a code fence. `permission_denials` lists tools the worker tried and does not have. `num_turns`, `duration_ms`, and `total_cost_usd` describe the run.
 - `stderr`: present when the worker wrote any.
-- `chromeClosed`: `true` when this run closed Chrome. With `chromeInUse`, the number of other workers still running, Chrome stays open for them and the last of them closes it. With `closedByWatchdog`, this run's watchdog closes it once no worker uses it. `false` with neither means Chrome stayed open with its debugging port; run `agent-chrome.ts close`.
+- `chromeClosed`: `true` when this run closed Chrome. With `chromeInUse`, the number of other workers still running, a hold included, Chrome stays open for them, and the last of them closes it when it finishes or, for a hold, when it stops. With `closedByWatchdog`, this run's watchdog closes it once no worker uses it. `false` with neither means Chrome stayed open with its debugging port; run `agent-chrome.ts close`.
+
+### Hold a profile open
+
+`agent-chrome.ts --profile <name> hold` keeps that profile's Chrome open for a long-running local program on redwood, such as the Marketplace connector, that drives it directly. Only a service the user approved holds a profile. That is a rule for agents; the script does not enforce it. Never start a hold for a task; use `run`.
+
+- It starts or reuses the profile's Chrome as a run does, opens its own SSH tunnel to the debugging port, and prints one JSON line with `status: "held"`, `endpoint` (`http://127.0.0.1:<port>`), `browserSocket`, and `spareTab`. The endpoint port is 10300 plus the profile's hash, fixed per profile (`marketplace` gets 10855). Take it from that line or from `holdEndpoint` in `status`, not from the shared tunnel port that runs use.
+- It holds one worker slot until SIGTERM, SIGINT, or SIGHUP. Runs on that profile still work and leave Chrome open, `close` and `signin` refuse, and `status` shows `held: true`. Workers and the held program share one browser, so each can see the other's tabs.
+- On Windows, Chrome exits when its last tab closes, and raw CDP's `Target.closeTarget` closes a last tab, unlike Chrome DevTools MCP. The hold keeps a background `about:blank` tab of its own, whose target id is `spareTab`, and opens a new one at its next health check, within about 5 seconds, while Chrome answers. A held program must still never close the last tab. It should keep a tab of its own open and leave `spareTab` alone.
+- On a signal it closes Chrome and the tunnels unless another worker still uses them, then exits 0, also when the signal arrives while it is still starting. It exits 1 when Chrome does not close, when Chrome dies, when a sign-in window is open on the profile, when another hold already holds the profile, or when every worker slot on the profile or the machine stays taken for about 120 seconds. When the endpoint stops answering for 15 seconds, the hold asks the VM whether Chrome still owns its debugging port. If not, it exits 1 at once with "The held agent Chrome exited". If so, it reopens its tunnel once before it gives up.
+- Its watchdog runs as a transient user unit of its own, `agent-chrome-watchdog-<profile>-<pid>`. When the hold is killed outright, even together with the systemd unit that runs it, the watchdog closes Chrome once no worker uses it. Without a user bus, as from cron, a sandbox, or an SSH session on a user without lingering, `systemd-run` fails, so the watchdog runs detached in the caller's cgroup and stops along with it.
+
+While a profile is held, its debugging port stays open, so any local process on redwood can read that profile's cookies.
+
+To run a hold as a service, use a systemd user unit like this one, with the profile name changed:
+
+```ini
+[Unit]
+Description=Hold the agent Chrome's marketplace profile open
+After=agent-chrome-win.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/home/colton/.bun/bin/bun /home/colton/.claude/skills/agent-chrome/scripts/agent-chrome.ts --profile marketplace hold
+Restart=on-failure
+RestartSec=5s
+RestartSteps=4
+RestartMaxDelaySec=1min
+KillMode=mixed
+TimeoutStopSec=120s
+
+[Install]
+WantedBy=default.target
+```
+
+- `ExecStart` names Bun by its full path, because the user manager's PATH lacks `~/.bun/bin`.
+- Use `KillMode=mixed`. A stop then signals only the hold, so its tunnel keeps running and any VM command in flight, such as a Chrome launch, finishes while the hold closes Chrome, and systemd kills whatever is left after the hold exits. Under the default `control-group`, a stop also kills the tunnel and an in-flight launch. The hold still reopens the tunnel to close Chrome, but a launch killed just after the VM accepted it can leave a Chrome open with nothing watching it. The watchdog runs in its own unit either way. Do not use `KillMode=none`.
+- Do not set `PrivateTmp=yes` or a `TMPDIR` of the unit's own. The watchdog runs in another unit and needs to see the hold's work folder in the shared `/tmp`; without it, the watchdog leaves Chrome open.
+- `Restart=on-failure` restarts the hold after it exits 1, and a stop exits 0. `StartLimitIntervalSec=0` lets it retry forever, so it comes back after the VM reboots for Windows Update or stays down for hours. The wait between restarts grows from 5 seconds to 1 minute over 4 restarts. systemd 257 counts those restarts over the unit's whole life, not since its last success, so after its fourth restart every restart waits the full minute until a manual `systemctl --user restart` resets the count. Keep `RestartMaxDelaySec` short for that reason.
+- Leave out `network-online.target`. It is a system unit, so a user unit's `After=` or `Wants=` on it does nothing.
+- `TimeoutStopSec` covers a 30-second wait for the profile's lock plus closing Chrome. If it runs out, systemd kills the hold and the watchdog closes Chrome.
+
+To sign in on a held profile, stop the unit first, because a hold refuses while the sign-in window is open:
+
+1. Run `systemctl --user stop <unit>`.
+2. Run `agent-chrome.ts --profile <name> signin`, give the user the viewer URL, and wait until they sign in and close the window.
+3. Run `systemctl --user start <unit>`.
 
 ## Write the brief
 
@@ -109,6 +155,6 @@ Pass each remaining blocker and its `human_action` to the user. For a `needs_app
 
 When a page you tried here only because plain fetching failed stays blocked, say so in your answer. Then use the best secondary source and label it as secondary.
 
-For a `not_signed_in` blocker, tell the user which site and account need a sign-in. When the user is ready, run `agent-chrome.ts signin`, with the run's `--profile` when it had one. It opens the agent Chrome as a normal, visible window without the debugging port, which sign-in pages such as Google's may detect. On redwood the window opens on the VM's desktop, and `signin` prints a viewer URL on the tailnet; give the user that URL. The viewer shows the whole desktop, including Chrome windows that workers on other profiles have open. Ask the user to sign in, keep "stay signed in" checked, and close the Chrome window when done. `signin` refuses while a worker runs on that profile. `agent-chrome.ts status` reports whether the agent Chrome is open, whether it has its debugging port, how many workers run, and its open tabs. When it shows the debugging port open with no worker running, run `agent-chrome.ts close`.
+For a `not_signed_in` blocker, tell the user which site and account need a sign-in. When the user is ready, run `agent-chrome.ts signin`, with the run's `--profile` when it had one. It opens the agent Chrome as a normal, visible window without the debugging port, which sign-in pages such as Google's may detect. On redwood the window opens on the VM's desktop, and `signin` prints a viewer URL on the tailnet; give the user that URL. The viewer shows the whole desktop, including Chrome windows that workers on other profiles have open. Ask the user to sign in, keep "stay signed in" checked, and close the Chrome window when done. `signin` refuses while a worker or a hold uses that profile; for a held profile, follow the steps in Hold a profile open. `agent-chrome.ts status` reports whether the agent Chrome is open, whether it has its debugging port, how many workers run, whether a hold keeps it open (`held`), and its open tabs. When it shows the debugging port open with no worker running, run `agent-chrome.ts close`.
 
 Read every page a task needs, but do not crawl. These are the user's real accounts, and sites such as eBay and Facebook restrict automated access. When a task needs bulk data, such as hundreds of pages or every listing in a category, say that an API or a data service fits better. Do not fan out workers to get it.

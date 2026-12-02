@@ -2,9 +2,10 @@
 // Runs browser workers in the dedicated agent Chrome. See ../SKILL.md.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, hostname, platform, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
+import type { Subprocess } from "bun";
 
 const CHROME_DEVTOOLS_MCP = "chrome-devtools-mcp@1.14.0";
 const SERVER = "chrome-devtools";
@@ -18,6 +19,12 @@ const MAX_TIMEOUT_SECONDS = 300;
 const START_SECONDS = 20;
 const CLOSE_SECONDS = 15;
 const MUTEX_SECONDS = 30;
+// A hold waits this long for a worker slot, then checks every HOLD_CHECK_SECONDS that its Chrome still
+// answers. After HOLD_FAILURES misses in a row it asks the VM whether that Chrome still owns its debugging
+// port, gives up at once if not, and otherwise reopens its tunnel once; after that many more misses it gives up.
+const HOLD_SLOT_SECONDS = 120;
+const HOLD_CHECK_SECONDS = 5;
+const HOLD_FAILURES = 3;
 const SCRIPT = import.meta.path;
 
 const argv = process.argv.slice(2);
@@ -35,7 +42,9 @@ if (!PROFILE || !PROFILE_NAME.test(PROFILE)) {
 // Each profile is its own Chrome with its own locks, so runs on different profiles do not wait for each other.
 // Its mutex and worker-slot ports stay below 49152, because Windows reserves blocks of the dynamic range above
 // it (one on the desktop covered 49871-49970) and binding there fails. Two names in the same bucket share
-// these locks and so wait for each other; nothing else breaks.
+// the mutex and the worker slots, so they wait for each other and share MAX_WORKERS. Each worker slot tells
+// a connecting client which profile holds it, so deciding whether to close Chrome counts only the
+// profile's own workers, and a hold on one name does not keep the other name's Chrome open.
 // Counting always probes every slot up to the hard limits, so runs started with different limits still see
 // each other's workers.
 const WORKERS_LIMIT = 5;
@@ -167,6 +176,82 @@ function closeTunnels(): void {
   Bun.spawnSync(["pkill", "-f", "--", `-L 127.0.0.1:${VM_PORT}:127.0.0.1:${VM_PORT} `]);
 }
 
+// A hold reaches its Chrome through its own tunnel on HOLD_PORT instead of the shared one on VM_PORT. The
+// shared tunnel runs detached but stays in the cgroup of whichever process opened it, so a systemd unit or
+// T3 scope that ends kills it. With its own tunnel, a hold never depends on a tunnel in a run's cgroup,
+// stopping a hold's unit never cuts a run's tunnel, and closeTunnels, which a failed start on a profile with a
+// colliding VM port also calls, never reaches the hold's. The tunnel is the hold's child, so the hold's
+// unit stops it with the hold, and the watchdog stops it by the pid in TUNNEL_PID_FILE otherwise.
+const HOLD_PORT = 10300 + (PROFILE_HASH % 997);
+const HOLD_BASE = `http://127.0.0.1:${HOLD_PORT}`;
+const HOLD_FORWARD = `127.0.0.1:${HOLD_PORT}:127.0.0.1:${VM_PORT}`;
+const TUNNEL_PID_FILE = "tunnel.pid";
+
+class HoldTunnel {
+  private ssh: Subprocess<"ignore", "ignore", "pipe"> | undefined;
+  private exited = true;
+  private log = "";
+
+  constructor(private readonly pidFile: string) {}
+
+  // The caller holds the mutex, so a second hold of this profile finds the first one's port taken.
+  async open(): Promise<void> {
+    if (await listening(HOLD_PORT)) {
+      throw new Error(`127.0.0.1:${HOLD_PORT}, this profile's hold port, is in use, usually by another hold of this profile.`);
+    }
+    const ssh = Bun.spawn([...VM_SSH, "-o", "ExitOnForwardFailure=yes", "-N", "-L", HOLD_FORWARD, "agent@127.0.0.1"], {
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "pipe",
+    });
+    this.ssh = ssh;
+    this.exited = false;
+    this.log = "";
+    void ssh.exited.then(() => {
+      if (this.ssh === ssh) this.exited = true;
+    });
+    // SSH logs each forwarded connection that fails, so its stderr is drained for as long as it runs.
+    void (async () => {
+      const decoder = new TextDecoder();
+      for await (const chunk of ssh.stderr) this.log = (this.log + decoder.decode(chunk, { stream: true })).slice(-2000);
+    })();
+    writeFileSync(this.pidFile, String(ssh.pid));
+    const up = await poll(10, 200, async () => (this.exited ? false : (await listening(HOLD_PORT)) ? true : undefined));
+    if (!up) {
+      await this.close();
+      throw new Error(`Could not open the hold's SSH tunnel on 127.0.0.1:${HOLD_PORT}: ${this.log.trim() || "timed out"}`);
+    }
+  }
+
+  async close(): Promise<void> {
+    const ssh = this.ssh;
+    if (!ssh) return;
+    ssh.kill();
+    await ssh.exited;
+    this.ssh = undefined;
+    this.exited = true;
+  }
+
+  async reopen(): Promise<void> {
+    await this.close();
+    await this.open();
+  }
+}
+
+// Stops a dead hold's tunnel. The command line check keeps a reused pid safe.
+function stopHoldTunnel(workDir: string): void {
+  try {
+    const pid = Number(readFileSync(join(workDir, TUNNEL_PID_FILE), "utf8"));
+    if (pid > 0 && readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(HOLD_FORWARD)) process.kill(pid, "SIGTERM");
+  } catch {}
+}
+
+// Chrome in the VM that answers at base and owns this profile's debugging port.
+async function vmEndpointAt(base: string): Promise<Chrome | undefined> {
+  const browserSocket = await browserSocketAt(base);
+  return browserSocket && vm("owns-port", VM_PORT) === "yes" ? { base, browserSocket } : undefined;
+}
+
 const profileDir = inVm
   ? `C:\\agent-chrome\\profiles\\${PROFILE}`
   : (PROFILE === "default" && process.env.AGENT_CHROME_PROFILE) || profileDirFor(PROFILE);
@@ -227,10 +312,15 @@ async function endpoint(openTunnelIfNeeded = true): Promise<Chrome | undefined> 
   const [port, path] = readFileSync(file, "utf8").split(/\r?\n/);
   if (!port || !path) return undefined;
   const base = `http://127.0.0.1:${port}`;
+  const browserSocket = await browserSocketAt(base);
+  return browserSocket?.endsWith(path) ? { base, browserSocket } : undefined;
+}
+
+// The browser WebSocket URL carries an id that is new for every Chrome start.
+async function browserSocketAt(base: string): Promise<string | undefined> {
   try {
     const response = await fetch(`${base}/json/version`, { signal: AbortSignal.timeout(2000) });
-    const { webSocketDebuggerUrl } = (await response.json()) as { webSocketDebuggerUrl?: string };
-    return webSocketDebuggerUrl?.endsWith(path) ? { base, browserSocket: webSocketDebuggerUrl } : undefined;
+    return ((await response.json()) as { webSocketDebuggerUrl?: string }).webSocketDebuggerUrl;
   } catch {
     return undefined;
   }
@@ -246,14 +336,7 @@ async function vmEndpoint(openTunnelIfNeeded: boolean): Promise<Chrome | undefin
   if (openTunnelIfNeeded) await openTunnel();
   else if (!(await listening(VM_PORT))) return undefined;
   const base = `http://127.0.0.1:${VM_PORT}`;
-  const lookup = async () => {
-    try {
-      const response = await fetch(`${base}/json/version`, { signal: AbortSignal.timeout(2000) });
-      return ((await response.json()) as { webSocketDebuggerUrl?: string }).webSocketDebuggerUrl;
-    } catch {
-      return undefined;
-    }
-  };
+  const lookup = () => browserSocketAt(base);
   let browserSocket = await lookup();
   if (!browserSocket && openTunnelIfNeeded && !tunnelChecked) {
     tunnelChecked = true;
@@ -397,21 +480,32 @@ function minimizeOnX11(): void {
 }
 
 // The caller holds the mutex and has found no debugging endpoint.
-async function startChrome(): Promise<Chrome> {
+async function startChrome(find: () => Promise<Chrome | undefined>): Promise<Chrome> {
   if (profileProcessRunning()) {
     throw new Error(
       `The agent Chrome (${profileDir}) is open without its debugging endpoint, usually for sign-in. Close that Chrome window when signing in is done, then run again.`,
     );
   }
-  launch(true);
-  const started = await poll(START_SECONDS, 250, endpoint);
-  if (started) return started;
-  // A Chrome that comes up after the deadline would otherwise keep its debugging port open, unwatched.
+  let failure: unknown;
+  try {
+    launch(true);
+    const started = await poll(START_SECONDS, 250, find);
+    if (started) return started;
+  } catch (error) {
+    failure = error;
+  }
+  // A Chrome that comes up after the deadline, or whose launch or check failed, would otherwise keep its
+  // debugging port open, unwatched. The launch starts Chrome asynchronously, so a kill that found no
+  // browser yet is repeated once Chrome appears. No other Chrome of this profile runs: the caller holds
+  // the mutex and checked that above.
   if (inVm) {
-    vm("kill");
+    try {
+      vm("kill");
+      if (await poll(5, 1000, () => (vm("running") === "yes" ? true : undefined))) vm("kill");
+    } catch {}
     closeTunnels();
   }
-  throw new Error(`The agent Chrome did not open its debugging endpoint within ${START_SECONDS} seconds.`);
+  throw failure ?? new Error(`The agent Chrome did not open its debugging endpoint within ${START_SECONDS} seconds.`);
 }
 
 // Chrome closes once no worker uses it, because any local process can use its unauthenticated debugging
@@ -446,18 +540,31 @@ async function pages(base: string): Promise<Target[]> {
   return ((await response.json()) as Target[]).filter((target) => target.type === "page");
 }
 
-// Up to MAX_WORKERS workers share one profile's Chrome, each holding a worker slot. LOCK_PORT is the
-// profile's mutex: starting Chrome, closing it, signing in, and close take it, so the last worker out
-// closes Chrome only when no other worker holds a slot, and a worker that joins meanwhile waits and
-// then starts a new one. A listening port is a lock because the OS releases it when the holder exits,
-// however it exits.
+// Up to MAX_WORKERS workers, a hold among them, share one profile's Chrome, each holding a worker slot.
+// LOCK_PORT is the profile's mutex: starting Chrome, closing it, signing in, and close take it, so the last
+// worker out closes Chrome only when no other worker of the profile holds a slot, and a worker that joins
+// meanwhile waits and then starts a new one. A listening port is a lock because the OS releases it when the
+// holder exits, however it exits.
 type Lock = { stop(closeActiveConnections?: boolean): void };
+
+// A profile slot answers each connection with this line, which says whose slot it is.
+type SlotHolder = { agentChrome: 1; profile: string; hold?: true; pid: number };
+const slotGreeting = (hold: boolean) => `${JSON.stringify({ agentChrome: 1, profile: PROFILE, ...(hold ? { hold: true } : {}), pid: process.pid })}\n`;
 
 // A slot port the OS will not bind for another reason, such as a reserved range, is skipped like a held
 // one; the mutex has no substitute, so that failure is reported.
-function tryListen(port: number, required: boolean): Lock | undefined {
+function tryListen(port: number, required: boolean, greeting?: string): Lock | undefined {
   try {
-    return Bun.listen({ hostname: "127.0.0.1", port, socket: { data() {} } });
+    return Bun.listen({
+      hostname: "127.0.0.1",
+      port,
+      socket: {
+        open(socket) {
+          if (greeting) socket.end(greeting);
+        },
+        data() {},
+      },
+    });
   } catch (error) {
     if ((error as { code?: string }).code === "EADDRINUSE" || !required) return undefined;
     throw new Error(`Cannot take the agent-chrome lock on 127.0.0.1:${port}: ${message(error)}. Set AGENT_CHROME_LOCK_PORT to a port with a free range from 12 below it to 1198 above it.`);
@@ -470,9 +577,9 @@ async function takeMutex(seconds: number): Promise<Lock | undefined> {
   return poll(seconds, 250, tryLock);
 }
 
-function tryAny(ports: number[]): Lock | undefined {
+function tryAny(ports: number[], greeting?: string): Lock | undefined {
   for (const port of ports) {
-    const lock = tryListen(port, false);
+    const lock = tryListen(port, false, greeting);
     if (lock) return lock;
   }
   return undefined;
@@ -484,10 +591,10 @@ const totalSlots = (count: number) => Array.from({ length: count }, (_, slot) =>
 // A worker takes a machine-wide slot and then a profile slot, and gives the machine-wide one back when the
 // profile is full. Taking the profile slot last keeps a waiting run from ever holding one, because the last
 // worker out closes Chrome only when no profile slot is held.
-function trySlot(): Lock | undefined {
+function trySlot(hold = false): Lock | undefined {
   const totalSlot = tryAny(totalSlots(MAX_TOTAL));
   if (!totalSlot) return undefined;
-  const profileSlot = tryAny(profileSlots(MAX_WORKERS));
+  const profileSlot = tryAny(profileSlots(MAX_WORKERS), slotGreeting(hold));
   if (!profileSlot) {
     totalSlot.stop(true);
     return undefined;
@@ -504,7 +611,47 @@ async function countListening(ports: number[]): Promise<number> {
   return (await Promise.all(ports.map(listening))).filter(Boolean).length;
 }
 
-const workersRunning = () => countListening(profileSlots(WORKERS_LIMIT));
+// A listener that sends no greeting, such as a run from an older copy of this script or another program
+// on the port, counts as one of this profile's workers, which keeps Chrome open as before.
+async function slotHolder(port: number): Promise<SlotHolder | "unknown" | undefined> {
+  let text = "";
+  let settle: () => void = () => {};
+  const settled = new Promise<void>((resolve) => (settle = resolve));
+  let socket: Awaited<ReturnType<typeof Bun.connect>>;
+  try {
+    socket = await Bun.connect({
+      hostname: "127.0.0.1",
+      port,
+      socket: {
+        data(_socket, chunk) {
+          text += chunk.toString();
+          if (text.includes("\n")) settle();
+        },
+        close: () => settle(),
+        end: () => settle(),
+        error: () => settle(),
+      },
+    });
+  } catch {
+    return undefined;
+  }
+  const timer = setTimeout(settle, 500);
+  await settled;
+  clearTimeout(timer);
+  socket.end();
+  try {
+    const holder = JSON.parse(text) as Partial<SlotHolder>;
+    if (holder.agentChrome === 1 && typeof holder.profile === "string") return holder as SlotHolder;
+  } catch {}
+  return "unknown";
+}
+
+async function profileSlotHolders(): Promise<(SlotHolder | "unknown")[]> {
+  const holders = await Promise.all(profileSlots(WORKERS_LIMIT).map(slotHolder));
+  return holders.filter((holder): holder is SlotHolder | "unknown" => holder !== undefined && (holder === "unknown" || holder.profile === PROFILE));
+}
+
+const workersRunning = async () => (await profileSlotHolders()).length;
 const workersAllProfiles = () => countListening(totalSlots(TOTAL_LIMIT));
 
 async function listening(port: number): Promise<boolean> {
@@ -534,10 +681,12 @@ const alive = (pid: number) => {
 
 // Chrome and the watchdog start outside this script's process tree and process group, so they
 // survive when the coordinator kills a run. The watchdog then stops the worker, closes Chrome, and
-// removes the run's files.
-function startWatchdog(workerPid: number, workDir: string): void {
+// removes the run's files. A hold passes workerPid 0, because it has no worker process, and ownUnit,
+// because it usually runs as a systemd unit.
+function startWatchdog(workerPid: number, workDir: string, ownUnit = false): void {
   const args = [SCRIPT, "--profile", PROFILE, "watchdog", String(process.pid), String(workerPid), workDir];
   if (os === "win32") powershell(`${startProcess(process.execPath, args)} -WindowStyle Hidden`);
+  else if (ownUnit && startWatchdogUnit(args)) return;
   // A short-lived helper starts the watchdog in a new session and exits, so the watchdog is
   // neither a descendant of this run nor in its process group.
   else {
@@ -546,11 +695,30 @@ function startWatchdog(workerPid: number, workDir: string): void {
   }
 }
 
+// Stopping or killing a systemd unit ends every process in its cgroup, a detached one too, and a T3 scope
+// does the same when it ends. A transient user service of its own keeps the watchdog out of the caller's
+// cgroup. Type=exec makes systemd-run fail unless the watchdog actually started.
+function startWatchdogUnit(args: string[]): boolean {
+  if (os !== "linux" || !Bun.which("systemd-run")) return false;
+  const env = Object.entries(process.env).flatMap(([key, value]) => (key.startsWith("AGENT_CHROME_") && value !== undefined ? [`--setenv=${key}=${value}`] : []));
+  const started = Bun.spawnSync(
+    ["systemd-run", "--user", "--quiet", "--collect", "--property=Type=exec", `--unit=agent-chrome-watchdog-${PROFILE}-${process.pid}`, ...env, "--", process.execPath, ...args],
+    { stdin: "ignore", stdout: "ignore", stderr: "pipe", timeout: 15_000 },
+  );
+  if (started.exitCode === 0) return true;
+  console.error(
+    `systemd-run did not start the watchdog as its own unit (${started.stderr.toString().trim() || "timed out"}), so it runs detached in this process's cgroup, and stopping a systemd unit that runs this also stops the watchdog.`,
+  );
+  return false;
+}
+
 async function watchdog(runPid: number, workerPid: number, workDir: string): Promise<void> {
   while (alive(runPid)) await Bun.sleep(1000);
-  if (alive(workerPid)) stopWorker(workerPid);
+  // process.kill(0) would signal the watchdog's own process group.
+  if (workerPid > 0 && alive(workerPid)) stopWorker(workerPid);
   // A run that finished normally removed its folder after settling Chrome itself.
   if (!existsSync(workDir)) return;
+  if (workerPid === 0 && inVm) stopHoldTunnel(workDir);
   rmSync(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   // The dead run's slot is free now. Its Chrome stays open while other workers share it.
   const mutex = await takeMutex(120);
@@ -592,12 +760,29 @@ async function runWorker(brief: string, timeoutSeconds: number): Promise<Outcome
     const slots = machineFull ? `${MAX_TOTAL} worker slots across all profiles` : `${MAX_WORKERS} worker slots for this profile's agent Chrome`;
     return { status: "busy", detail: `Other runs held all ${slots} for over ${slotWait} seconds.` };
   }
-  const startMutex = await takeMutex(MUTEX_SECONDS);
-  if (!startMutex) return { status: "busy", detail: `Starting or closing this profile's agent Chrome took over ${MUTEX_SECONDS} seconds.` };
-  let chrome: Chrome;
+  const opened = await openSharedChrome();
+  if (!("chrome" in opened)) return opened;
+  let workDir: string | undefined;
+  let outcome: Outcome;
   try {
-    const existing = await endpoint();
-    chrome = existing ?? (await startChrome());
+    workDir = mkdtempSync(join(tmpdir(), "agent-chrome-worker-"));
+    outcome = await runInChrome(opened.chrome.base, workDir, brief, timeoutSeconds);
+  } catch (error) {
+    outcome = { status: "error", detail: message(error) };
+  }
+  return { ...outcome, ...(await releaseSlot(slot, workDir)) };
+}
+
+type Opened = { chrome: Chrome } | { status: "busy" | "chrome_unavailable"; detail: string };
+
+// The caller holds a worker slot. A hold passes its own way to find Chrome, and opens its tunnel in prepare.
+async function openSharedChrome(find: () => Promise<Chrome | undefined> = endpoint, prepare?: () => Promise<void>): Promise<Opened> {
+  const mutex = await takeMutex(MUTEX_SECONDS);
+  if (!mutex) return { status: "busy", detail: `Starting or closing this profile's agent Chrome took over ${MUTEX_SECONDS} seconds.` };
+  try {
+    await prepare?.();
+    const existing = await find();
+    const chrome = existing ?? (await startChrome(find));
     // Tabs a session restored or a killed run left behind would otherwise sit beside the worker's. Only a
     // freshly started Chrome is cleaned, inside the mutex, because a shared one's tabs belong to its workers.
     if (!existing) {
@@ -605,34 +790,236 @@ async function runWorker(brief: string, timeoutSeconds: number): Promise<Outcome
         await fetch(`${chrome.base}/json/close/${page.id}`, { signal: AbortSignal.timeout(2000) }).catch(() => undefined);
       }
     }
+    return { chrome };
   } catch (error) {
     return { status: "chrome_unavailable", detail: message(error) };
   } finally {
-    startMutex.stop(true);
+    mutex.stop(true);
   }
-  let workDir: string | undefined;
-  let outcome: Outcome;
-  try {
-    workDir = mkdtempSync(join(tmpdir(), "agent-chrome-worker-"));
-    outcome = await runInChrome(chrome.base, workDir, brief, timeoutSeconds);
-  } catch (error) {
-    outcome = { status: "error", detail: message(error) };
-  }
-  // The mutex is taken before the slot is released, so a worker that joins meanwhile is either counted
-  // here or waits for the mutex and then starts a new Chrome. Without the mutex, this run's watchdog
-  // closes Chrome once no worker uses it, because the run folder still exists.
+}
+
+type Closing = { chromeClosed: boolean; chromeInUse?: number; closedByWatchdog?: boolean };
+
+// The mutex is taken before the slot is released, so a worker that joins meanwhile is either counted
+// here or waits for the mutex and then starts a new Chrome. Without the mutex, the caller's watchdog
+// closes Chrome once no worker uses it, because the work folder still exists.
+async function releaseSlot(slot: Lock, workDir: string | undefined, close: () => Promise<boolean> = closeIdleChrome): Promise<Closing> {
   const closeMutex = await takeMutex(MUTEX_SECONDS);
   slot.stop(true);
   const others = await workersRunning();
-  const closing = others > 0 ? { chromeClosed: false, chromeInUse: others } : closeMutex ? { chromeClosed: await closeIdleChrome() } : { chromeClosed: false, closedByWatchdog: true };
+  let closing: Closing =
+    others > 0 ? { chromeClosed: false, chromeInUse: others } : closeMutex ? { chromeClosed: await close().catch(() => false) } : { chromeClosed: false, closedByWatchdog: true };
   closeMutex?.stop(true);
-  if (!closeMutex && others === 0) return { ...outcome, ...closing };
-  if (workDir) {
+  // A close that failed keeps the work folder, so the caller's watchdog tries once more.
+  if (workDir && !closing.chromeClosed && !closing.chromeInUse) closing = { chromeClosed: false, closedByWatchdog: true };
+  if (workDir && (closing.chromeClosed || closing.chromeInUse)) {
     try {
       rmSync(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {}
   }
-  return { ...outcome, ...closing };
+  return closing;
+}
+
+// Keeps the profile's Chrome open for a long-running local program, such as the Marketplace connector,
+// by holding one worker slot until a signal arrives. Holding a slot is what keeps every other path from
+// closing Chrome: runs leave it open for the hold, and close and signin refuse. A watchdog closes Chrome
+// once no worker uses it if the hold is killed outright.
+async function hold(): Promise<void> {
+  let stopSignal: string | undefined;
+  // Each wait gets one timer that a signal can cut short, so a hold that runs for months keeps no
+  // handlers from earlier waits.
+  let wake = () => {};
+  const nap = (ms: number) =>
+    new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, ms);
+      wake = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
+    process.on(signal, () => {
+      stopSignal ??= signal;
+      wake();
+    });
+  }
+  const slot = await poll(HOLD_SLOT_SECONDS, 1000, () => (stopSignal ? false : trySlot(true)));
+  if (!slot) {
+    if (stopSignal) return;
+    throw new Error(`Other runs held every worker slot for this profile or the machine for over ${HOLD_SLOT_SECONDS} seconds.`);
+  }
+  const workDir = mkdtempSync(join(tmpdir(), "agent-chrome-hold-"));
+  const tunnel = inVm ? new HoldTunnel(join(workDir, TUNNEL_PID_FILE)) : undefined;
+  let failure: string | undefined;
+  try {
+    startWatchdog(0, workDir, true);
+    const opened = tunnel ? await openSharedChrome(() => vmEndpointAt(HOLD_BASE), () => tunnel.open()) : await openSharedChrome();
+    if (!("chrome" in opened)) throw new Error(opened.detail);
+    const { chrome } = opened;
+    const spareTab = stopSignal ? undefined : await keepSpareTab(chrome, undefined);
+    if (!stopSignal) {
+      console.log(JSON.stringify({ status: "held", profile: PROFILE, endpoint: chrome.base, browserSocket: chrome.browserSocket, spareTab }));
+      failure = await watchHeld(chrome, spareTab, tunnel, workDir, nap, () => stopSignal !== undefined);
+    }
+  } catch (error) {
+    failure = message(error);
+  }
+  let alreadyClosed = false;
+  const close = tunnel
+    ? async () => {
+        const state = await closeHeldChrome(tunnel);
+        alreadyClosed = state === "already closed";
+        return state !== "open";
+      }
+    : closeIdleChrome;
+  const closing = await releaseSlot(slot, undefined, close);
+  await tunnel?.close();
+  // The watchdog closes Chrome when the hold could not, and it needs this folder to do so.
+  if (closing.chromeClosed || closing.chromeInUse) rmSync(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  const outcome = closing.chromeInUse
+    ? `The agent Chrome stays open for ${closing.chromeInUse} other worker(s).`
+    : closing.closedByWatchdog
+      ? "The watchdog closes the agent Chrome."
+      : closing.chromeClosed
+        ? alreadyClosed
+          ? "The agent Chrome was already closed."
+          : "The agent Chrome is closed."
+        : "The agent Chrome did not close; the watchdog tries once more. If status still shows it open with no workers, run close.";
+  const closed = closing.chromeClosed || closing.chromeInUse || closing.closedByWatchdog;
+  // Ctrl-C, or a stop under KillMode=control-group, signals every process in the group or unit, so a VM
+  // command or tunnel in flight fails with it.
+  // That failure is part of the stop. releaseSlot waits on sockets, so the signal handler has run by now.
+  if (!closed || (failure && !stopSignal)) throw new Error(`${failure ?? `Stopped on ${stopSignal}.`} Released the hold. ${outcome}`);
+  console.error(`Released the hold on ${stopSignal}.${failure ? ` The stop interrupted: ${failure}` : ""} ${outcome}`);
+}
+
+// Chrome on Windows exits when its last tab closes. Chrome DevTools MCP refuses to close the last page, but
+// raw CDP's Target.closeTarget does not, so the hold keeps a background about:blank tab of its own and opens
+// a new one when a client closes it. Returns the tab's id, or undefined when it is missing and could not be opened.
+async function keepSpareTab(chrome: Chrome, spare: string | undefined): Promise<string | undefined> {
+  let open: Target[];
+  try {
+    open = await pages(chrome.base);
+  } catch {
+    return spare;
+  }
+  if (spare && open.some((page) => page.id === spare)) return spare;
+  try {
+    const { targetId } = (await browserCommand(chrome.browserSocket, "Target.createTarget", { url: "about:blank", background: true })) as { targetId: string };
+    return targetId;
+  } catch (error) {
+    console.error(`Could not open the hold's spare tab: ${message(error)}`);
+    return undefined;
+  }
+}
+
+async function browserCommand(browserSocket: string, method: string, params: object): Promise<unknown> {
+  const socket = new WebSocket(browserSocket);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error(`${method} timed out`)), 5000);
+      socket.onopen = () => socket.send(JSON.stringify({ id: 1, method, params }));
+      socket.onmessage = (event) => {
+        const reply = JSON.parse(String(event.data)) as { id?: number; result?: unknown; error?: { message?: string } };
+        if (reply.id !== 1) return;
+        if (reply.error) reject(new Error(reply.error.message ?? `${method} failed`));
+        else resolve(reply.result);
+      };
+      socket.onerror = () => reject(new Error(`${method} could not reach the browser`));
+    });
+  } finally {
+    clearTimeout(timer);
+    socket.close();
+  }
+}
+
+// Returns why the hold must end, or undefined once a stop is requested. A different browser id on the
+// port means the held Chrome died and another run started a new one. When the endpoint stops answering, the
+// VM says whether the held Chrome still owns its debugging port: if not, it exited and the hold ends at once;
+// if so, the tunnel is reopened once before the hold gives up, so a network blip does not restart Chrome.
+async function watchHeld(
+  chrome: Chrome,
+  spareTab: string | undefined,
+  tunnel: HoldTunnel | undefined,
+  workDir: string,
+  nap: (ms: number) => Promise<void>,
+  stopping: () => boolean,
+): Promise<string | undefined> {
+  let misses = 0;
+  let reopened = false;
+  let spare = spareTab;
+  while (true) {
+    // A signal that arrives during a check finds no nap to cut short.
+    if (stopping()) return undefined;
+    await nap(HOLD_CHECK_SECONDS * 1000);
+    if (stopping()) return undefined;
+    // systemd-tmpfiles deletes /tmp entries left untouched for 10 days, and the watchdog needs this folder.
+    const now = new Date();
+    for (const path of [workDir, join(workDir, TUNNEL_PID_FILE)]) {
+      try {
+        utimesSync(path, now, now);
+      } catch {}
+    }
+    const browserSocket = await browserSocketAt(chrome.base);
+    if (browserSocket === chrome.browserSocket) {
+      misses = 0;
+      reopened = false;
+      spare = await keepSpareTab(chrome, spare);
+      continue;
+    }
+    if (browserSocket) return `The held agent Chrome closed, and another Chrome now answers on ${chrome.base}.`;
+    misses += 1;
+    if (misses < HOLD_FAILURES) continue;
+    const silence = `${misses * HOLD_CHECK_SECONDS} seconds`;
+    if (!tunnel) return `The held agent Chrome stopped answering on ${chrome.base} for ${silence}.`;
+    let ownsPort: string | undefined;
+    try {
+      ownsPort = vm("owns-port", VM_PORT);
+    } catch (error) {
+      console.error(message(error));
+    }
+    if (ownsPort === "no") return `The held agent Chrome exited: in the VM, no Chrome of this profile owns its debugging port ${VM_PORT}.`;
+    if (reopened) return `The held agent Chrome or its SSH tunnel stopped answering on ${chrome.base} for ${silence} after the hold reopened its tunnel.`;
+    // Without the mutex a second hold of this profile could take the port while the tunnel is down.
+    const mutex = await takeMutex(MUTEX_SECONDS);
+    if (!mutex) {
+      console.error(`Did not reopen the hold's SSH tunnel, because another run held this profile's lock for over ${MUTEX_SECONDS} seconds.`);
+      continue;
+    }
+    reopened = true;
+    misses = 0;
+    try {
+      await tunnel.reopen();
+      console.error(`Reopened the hold's SSH tunnel after ${silence} without an answer.`);
+    } catch (error) {
+      console.error(message(error));
+    } finally {
+      mutex.stop(true);
+    }
+  }
+}
+
+// At a stop, Ctrl-C or a unit under KillMode=control-group can signal the hold's tunnel along with the hold, so a Chrome that still owns
+// its port gets one fresh tunnel, and one that owns the port but does not answer is stopped.
+// The caller holds the mutex and has checked that no worker holds a slot.
+async function closeHeldChrome(tunnel: HoldTunnel): Promise<"closed" | "already closed" | "open"> {
+  try {
+    let chrome = await vmEndpointAt(HOLD_BASE);
+    if (!chrome) {
+      if (vm("owns-port", VM_PORT) !== "yes") return "already closed";
+      await tunnel.reopen().catch(() => undefined);
+      const browserSocket = await browserSocketAt(HOLD_BASE);
+      chrome = browserSocket ? { base: HOLD_BASE, browserSocket } : undefined;
+    }
+    if (chrome) return (await closeChrome(chrome)) ? "closed" : "open";
+    vm("kill");
+    return profileProcessRunning() ? "open" : "closed";
+  } catch {
+    return "open";
+  } finally {
+    closeTunnels();
+  }
 }
 
 async function runInChrome(base: string, workDir: string, brief: string, timeoutSeconds: number): Promise<Outcome> {
@@ -764,7 +1151,12 @@ const USAGE = `Usage: agent-chrome.ts [--profile <name>] <command>
             --fallback runs it on the fallback host (AGENT_CHROME_FALLBACK_HOST, unset by default) when the main host cannot be reached.
   signin
             Open the agent Chrome as a normal window, without debugging, for the user to sign in.
-  status    Report whether the agent Chrome is open, whether it has its debugging port, whether a worker runs, and open tabs.
+  hold      Keep the agent Chrome open with its debugging port for a long-running local program, holding one worker slot.
+            Prints one JSON line with the endpoint once ready, then runs until SIGTERM, SIGINT, or SIGHUP and exits 0 once Chrome
+            is closed or left to other workers. Exits 1 when that Chrome or its tunnel dies, when Chrome does not close, or when
+            every worker slot stays taken for ${HOLD_SLOT_SECONDS} seconds.
+  status    Report whether the agent Chrome is open, whether it has its debugging port, how many workers run, whether a hold
+            keeps it open, and open tabs.
   close     Close an agent Chrome that a killed run left open with its debugging port.`;
 
 async function main(command: string | undefined, rest: string[]): Promise<void> {
@@ -783,7 +1175,7 @@ async function main(command: string | undefined, rest: string[]): Promise<void> 
       if (rest.length > 0) throw new Error(`signin takes no options. ${USAGE}`);
       // Signing in on the fallback host is the user's explicit request, so it needs no --fallback.
       if (!onAgentChromeHost && !onFallbackHost) throw new Error(`${handOff.detail} Sign in there.`);
-      if (!tryLock() || (await workersRunning()) > 0) throw new Error("A worker is running. Run signin after it finishes.");
+      if (!tryLock() || (await workersRunning()) > 0) throw new Error("A worker or hold is using this profile. Run signin after it finishes.");
       const chrome = await endpoint();
       if (chrome) {
         if (!(await closeChrome(chrome))) throw new Error("The agent Chrome did not close.");
@@ -799,18 +1191,29 @@ async function main(command: string | undefined, rest: string[]): Promise<void> 
       );
       return;
     }
+    case "hold": {
+      if (rest.length > 0) throw new Error(`hold takes no options. ${USAGE}`);
+      if (!mayRunHere(false)) throw new Error(`hold runs only on ${AGENT_CHROME_HOST}, where the agent Chrome lives. This is ${hostname()}.`);
+      return hold();
+    }
     case "status": {
-      const chrome = await endpoint(false);
+      const holders = await profileSlotHolders();
+      const workers = holders.length;
+      const held = holders.some((holder) => holder !== "unknown" && holder.hold === true);
+      // A hold's own tunnel also reaches Chrome when no run has the shared one open.
+      const chrome = (await endpoint(false)) ?? (inVm && held ? await vmEndpointAt(HOLD_BASE) : undefined);
       const open = chrome ? (await pages(chrome.base).catch(() => [])).map(({ title, url }) => ({ title, url })) : [];
-      const workers = await workersRunning();
       // Without a tunnel the VM itself says whether this profile's Chrome holds its debugging port.
       const debugging = Boolean(chrome) || (inVm && vm("owns-port", VM_PORT) === "yes");
       const allProfiles = await workersAllProfiles();
-      console.log(JSON.stringify({ profile: PROFILE, profileDir, running: debugging || profileProcessRunning(), debugging, workerRunning: workers > 0, workers, workersAllProfiles: allProfiles, pages: open }, null, 2));
+      const holdFields = held ? { held, ...(inVm ? { holdEndpoint: HOLD_BASE } : {}) } : { held };
+      console.log(JSON.stringify({ profile: PROFILE, profileDir, running: debugging || profileProcessRunning(), debugging, workerRunning: workers > 0, workers, ...holdFields, workersAllProfiles: allProfiles, pages: open }, null, 2));
       return;
     }
     case "close": {
-      if (!tryLock() || (await workersRunning()) > 0) throw new Error("A worker is running; the last worker closes Chrome when it finishes.");
+      if (!tryLock() || (await workersRunning()) > 0) {
+        throw new Error("A worker or hold is using this profile; the last worker closes Chrome when it finishes, and a hold when it stops.");
+      }
       const debugging = Boolean(await endpoint());
       const closed = await closeIdleChrome();
       console.log(!debugging ? "The agent Chrome has no debugging port open." : closed ? "Closed the agent Chrome." : "The agent Chrome did not close.");

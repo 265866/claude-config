@@ -42,9 +42,17 @@ switch ($Command) {
         if ($LASTEXITCODE -ne 0) { throw "schtasks /run failed: $output" }
     }
     'running' { if (Get-BrowserProcess) { 'yes' } else { 'no' } }
-    # Proves the debugging listener on $Port belongs to this profile's browser, not another Chrome.
+    # Proves the debugging listener on $Port belongs to this profile's browser, not another Chrome. Only
+    # 127.0.0.1 counts, because the tunnels forward there: a second Chrome whose port another profile already
+    # holds there listens on ::1 instead, and would otherwise pass as the owner of the first one.
     'owns-port' {
-        $owners = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess
+        # No listener is a "no". Any other lookup failure throws, so the caller cannot mistake it for a dead Chrome.
+        try {
+            $owners = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort $Port -State Listen -ErrorAction Stop | Select-Object -ExpandProperty OwningProcess
+        } catch {
+            if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw }
+            $owners = @()
+        }
         $browser = Get-BrowserProcess | Select-Object -ExpandProperty ProcessId
         if ($owners | Where-Object { $browser -contains $_ }) { 'yes' } else { 'no' }
     }
