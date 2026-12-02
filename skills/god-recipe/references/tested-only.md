@@ -1,9 +1,8 @@
 # Tested-only foods
 
-Read this when the request involves home canning (water-bath or pressure), a nitrite cure, or any
-other food whose shelf safety rests on a lab-tested process. For these foods, an untested change
-can cause botulism. So the god recipe is the best choice among lab-tested recipes, delivered
-verbatim. Nothing is synthesized.
+For home canning, nitrite cures, and any other food whose shelf safety rests on a lab-tested
+process, an untested change can cause botulism. The god recipe is the best choice among lab-tested
+recipes, delivered verbatim. Nothing is synthesized.
 
 ## Sources
 
@@ -24,9 +23,7 @@ keeps the quantities verbatim and also reads extension PDFs.
 
 This mode needs verbatim lines, so never use WebFetch quantities. Read a blocked tested page, such
 as Ball's, through the **agent-chrome** skill. A line the worker flags makes that recipe unusable
-until a rerun or a checked secondary copy confirms it. When a tested recipe is still readable only
-through a secondary copy, check the copy against what you can see of the original, such as
-search snippets or a second copy, and cite it as "<original> via <linked copy>".
+until a rerun or a secondary copy, checked and cited as SKILL.md step 3 says, confirms it.
 
 Every safety statement you deliver, whether an allowed change, a warning, or a processing time,
 must come from text you read on the source page. A search summary is never the source of a safety
@@ -55,9 +52,8 @@ Change the output template from SKILL.md as follows:
 
 - **Ingredients:** the source's lines verbatim, in its own units. Do not convert to grams, because
   the process was tested by volume. Do not scale beyond what the source allows.
-- **Makes and Time:** the yield as printed. Label any time the source does not print as an
-  estimate. Give a cooling or curing period as its own clause, such as "plus 12 to 24 hours of
-  cooling".
+- **Makes and Time:** the yield as printed. Give a cooling or curing period as its own clause,
+  such as "plus 12 to 24 hours of cooling".
 - **Method:** keep every step. Include headspace, the processing table by jar size and altitude,
   cooling, the seal check, and what to do with jars that did not seal. Processing and simmer times
   are fixed. A doneness cue may describe what the food looks like, but it never replaces or

@@ -5,27 +5,23 @@ description: "Drafts Facebook Marketplace listings: identifies the item, prices 
 
 # Marketplace listing
 
-Turn an item into a priced, ready-to-paste Facebook Marketplace listing. Research decides the
-number, the copy quotes only retail, and the user does the posting.
+Research decides the number, the copy quotes only retail, and the user does the posting.
 
 ## Inputs
 
-Three things shape the listing. Ask for whatever is missing before researching:
+Ask for whatever is missing before researching:
 
 - **The item.** UPC, model number, product name, photo, or a link.
-- **Quantity.** One, or how many. The price script decides whether the listing gets a bulk block.
+- **Quantity.** One, or how many.
 - **Handoff.** Pickup or local meetup, which picks the footer.
 
-**Cost per unit** is optional and feeds only the price script: its tiers, minimums, and margin
-check. Ask for one all-in number that already folds in freight, pallet fees, and storage, since the
-skill needs the figure that decides the veto rather than an itemized buy. It never appears in the
-listing.
+**Cost per unit** is optional and feeds only the price script. Ask for one all-in number that
+already folds in freight, pallet fees, and storage, not an itemized buy.
 
 When the user hands over item photos for the listing, prepare them with the **listing-photos**
 skill. The model number and UPC it reads from label close-ups feed step 1.
 
-Condition defaults to new and sealed, which is what usually moves through here. Ask when the item
-looks used.
+Condition defaults to new and sealed. Ask when the item looks used.
 
 ## 1. Identify, then confirm
 
@@ -34,8 +30,8 @@ and unit of sale, including what one case or box contains. WebSearch the raw UPC
 usually lands the product page directly.
 
 Report the match with its source URL and wait for the user to confirm before pricing. A wrong
-variant poisons every number after it. Only the user can check the item in hand against the match, so this
-confirmation is missing access with no available substitute, a blocker under CLAUDE.md.
+variant poisons every number after it. Only the user can check the item in hand against the match,
+so this confirmation is missing access with no available substitute, a blocker under CLAUDE.md.
 
 ## 2. Anchor on retail
 
@@ -44,43 +40,35 @@ price the listing quotes.
 
 - Prefer the retailer the item actually comes from: Home Depot, Lowe's, Amazon, the manufacturer's
   own store.
-- Read the live retail page. Home Depot, Lowe's, and Best Buy often block plain fetching; read a
-  blocked page through the **agent-chrome** skill rather than settling for a cached copy, an old
-  search snippet, or a price tracker's history. Ask the worker to report the store the page
-  shows and not to change the account's selected store. When that store is not near {city},
-  have it read a nearby store's price from the page's store-availability list without selecting
-  that store, or report the store shown and tell the user.
-- Take the shelf price for a store near {city}, then add sales tax. {city}'s combined
-  rate is {rate} (6% state, 0.25% {county}, 1% city, and 2% district taxes, per
-  salestaxhandbook.com as of 2026). Recheck it against the California CDTFA rate lookup when a
+- Read the live retail page, not a cached copy, an old search snippet, or a price tracker's
+  history. Home Depot, Lowe's, and Best Buy often block plain fetching, so read them through the
+  **agent-chrome** skill. Ask the worker to report the store the page shows and not to change the
+  account's selected store. When that store is not near {city}, have it read a nearby store's
+  price from the page's store-availability list without selecting that store, or report the store
+  shown and tell the user.
+- Take the shelf price for a store near {city}, then add sales tax. {city}'s combined rate
+  is {rate} (salestaxhandbook.com, 2026). Recheck it against the California CDTFA rate lookup when a
   listing date is far from 2026, because district taxes change.
 - When the item is discontinued or has no live retail page, say so and anchor on the nearest
   current equivalent, naming what you substituted.
 
 ## 3. Pull comps
 
-**Comps** set the ask. They never appear in the copy.
-
-Both sources sit behind a login, so both need the user's signed-in browser. Use the
-**agent-chrome** skill and run one worker per source. Start the second after the first returns,
-because a run that waits too long for the browser comes back `busy`. In each brief's task part,
-name the exact product and variant confirmed in step 1, so the worker skips parts, accessories,
-and other models:
+**Comps** set the ask. Both sources need the user's signed-in browser, so use the **agent-chrome**
+skill with one worker per source. In each brief, name the exact product and variant confirmed in
+step 1, so the worker skips parts, accessories, and other models:
 
 - **eBay sold, last 90 days.** Search the product, then filter to Sold Items. What actually sold
-  beats active asks, which only show what sellers hoped for. Signed-out eBay hits a login wall on
-  sold searches, so fetching a URL cannot do this step.
+  beats active asks. Signed-out eBay hits a login wall on sold searches, so a plain fetch cannot do
+  this step.
 - **Local Facebook Marketplace.** Search the product within about 50 miles of {city}. Capture
   asking prices, how long listings have sat, and whether anyone else is moving the same volume.
 
-Ask each worker for one row per comp: price, condition, quantity, date sold or posted, and URL.
-Ten rows per source is plenty.
+Ask each worker for one row per comp, up to ten: price, condition, quantity, date sold or posted,
+and URL.
 
-Handle a `blocked` or `partial` worker as the **agent-chrome** skill directs, and rerun
-that source only as that skill allows: its one revised-brief retry per site, its smaller reruns
-after a `worker_timeout`, a `needs_approval` run it permits, or after the user clears the
-blocker. When a source still comes back empty, stop and tell the user. Never fill the gap with an
-invented comp.
+Handle a `blocked` or `partial` worker, and any rerun, as the **agent-chrome** skill directs. When a
+source still comes back empty, stop and tell the user. Never invent a comp.
 
 ## 4. Set the ask
 
@@ -94,12 +82,14 @@ Open at **75% of the anchor**, then adjust:
 The listed price is an opening position. The user relists lower when something sits, so price for
 room to fall rather than for a fast clear.
 
+Cost never lifts the ask. A bad buy surfaces as a shallower ladder or a halt, never as a marked-up
+listing.
+
 ### Price script and bulk tiers
 
-Run the bundled script for every item, quantity 1 included. It prints the single-unit minimum, the
-cost halt, and any bulk tiers. The tiers and the lowest price the negotiating agent accepts come
-from one formula, so a quoted tier never undercuts what the agent may give. Never derive tiers by
-hand.
+Run the bundled script for every item, quantity 1 included. The tiers and the lowest price the
+negotiating agent accepts come from one formula, so a quoted tier never undercuts what the agent
+may give.
 
 ```bash
 bun "${CLAUDE_SKILL_DIR}/scripts/price-ladder.ts" --list <ask> --units <quantity> [--cost <cost ea>] [--retail <anchor with tax>] [--pace <units per week>] [--firm]
@@ -107,26 +97,19 @@ bun "${CLAUDE_SKILL_DIR}/scripts/price-ladder.ts" --list <ask> --units <quantity
 
 - Pass `--cost` whenever the user gave one and `--pace` when the user knows how fast the item sells.
   Both change the tiers. `--retail` is the with-tax anchor from step 2.
-- Pass `--firm` when the user says the price is firm. A firm item gets no tiers.
+- Pass `--firm` when the user says the price is firm.
 - Pass `--at <quantity>` when the user asks what a specific quantity can go for.
 
 Put the printed `Bulk Discounts lines` in the listing exactly as printed, adding the unit to the
-first break when it helps (`10+ cases`). The script may print no `All` line, or no tiers at all.
-Do not add or adjust a tier by hand; to change the ladder, change the ask. When the script prints
-`No bulk tiers`, leave the Bulk Discounts block out.
+first break when it helps (`10+ cases`). Never derive, add, or adjust a tier by hand; to change the
+ladder, change the ask.
 
-The `Minimum ea` column is the lowest the agent accepts at each tier. It never goes in the listing
-or the copy. Report the minimums to the user beside the tiers, outside the two copy blocks; they
-feed the negotiating agent.
+Report the `Minimum ea` column to the user beside the tiers, outside the two copy blocks. It feeds
+the negotiating agent.
 
 Weekly drops: after a week with no sale and no new buyer message, the user may lower the ask by
 5% of the first ask, rounded to whole dollars. Rerun with `--list <new ask>`, `--original-list
-<first ask>`, and `--floor <whole-pile minimum>`, where the floor is the `Whole-pile minimum` the
-first run printed, locked when drops start. The ask never goes under the floor, and the tiers
-disappear once the ask reaches it.
-
-Cost never lifts the ask. A buyer will not pay more because the pile cost more, so a bad buy
-surfaces as a shallower ladder or a halt, never as a marked-up listing.
+<first ask>`, and `--floor <whole-pile minimum>` from the first run.
 
 The two shapes it produces, pace unknown:
 
@@ -134,32 +117,22 @@ The two shapes it produces, pace unknown:
   `All = \$24 ea`.
 - 3 machines at \$300, cost \$200: `2 = \$286 ea`, `All 3 = \$280 ea`.
 
-Every tier is priced per unit and labeled `ea`, so the buyer never does arithmetic.
-
 ### Margin check
 
-Run this from the script's output, before writing any copy. Skip it when cost per unit is unknown.
-
-Report the script's table: one row per tier with the quoted price, the minimum, and the margin at
-each. Then its totals: what the pile cost, and what it returns if all of it clears at the quoted
-`All` price and at the minimum.
+Skip it when cost per unit is unknown. Before writing any copy, report the script's table (each
+tier's quote, minimum, and margins) and its totals.
 
 **Halt when the single-unit ask is at or below cost.** The script prints `HALT`. Say by how much,
-then wait for the user before writing anything. Polished copy for an underwater pile wastes the
-work and invites posting it. The market price sits below what the pile cost, and no ladder fixes
-that. Holding, selling slowly at a loss, or eating it are all the user's call. When the user
-chooses to sell at a loss, rerun without `--cost` and tell the user that the agent's minimums are
-then not checked against cost.
-
-With cost known, no bulk tier lands at or below cost: every minimum sits above cost and every quote
-sits above its minimum. Without cost, nothing checks the tiers against cost.
-
-A thin but positive margin gets reported, not halted.
+then wait for the user before writing anything: holding, selling slowly at a loss, or eating it is
+the user's call. When the user chooses to sell at a loss, rerun without `--cost` and tell the user
+that the agent's minimums are then not checked against cost. Report a thin but positive margin;
+do not halt on it.
 
 ## 5. Write and hand off
 
-Follow the title and description shapes below. Count the title. Return two plain blocks, title and
-description, with nothing interleaved, so the user can copy each one straight into Facebook.
+Follow the title and description shapes below and count the title. Return two plain blocks, title
+and description, with nothing interleaved, so the user can copy each one straight into Facebook.
+Cost, comps, and minimums never appear in either block.
 
 # Reference
 
@@ -169,14 +142,13 @@ description, with nothing interleaved, so the user can copy each one straight in
 NEW <brand> <model or line> <variant> <key spec> (<unit size>)
 ```
 
-- **100 characters, hard.** Count them before handing the title over. Facebook truncates past 100,
-  and the tail is exactly where the specs live. Count with the command below. Do not use `wc -m`:
-  under a C locale it counts bytes, and every curly inch mark inflates the total by 2.
+- **100 characters, hard.** Facebook truncates past 100, and the tail is where the specs live.
 - `NEW` leads only when the item is genuinely new and sealed.
 - Front-load what a buyer types: brand, then model, then the distinguishing spec.
 - Keep the manufacturer's spelling of model numbers and finishes. Those are search terms.
 
-Count a title in the Bash tool. The quoted heredoc passes inch marks and quotes without escaping:
+Count a title with this command. The quoted heredoc passes inch marks and quotes without escaping.
+Do not use `wc -m`, which counts bytes under a C locale, so every curly inch mark adds 2:
 
 ```bash
 bun -e 'console.log((await Bun.stdin.text()).replace(/\r?\n$/, "").length)' <<'EOF'
@@ -190,10 +162,9 @@ Bad to good:
   `NEW TrafficMaster Bridge Coast Oak 7"x48" ClickLock Waterproof Vinyl Plank (23.77sqft/case)`.
   The first matches nothing a buyer searches: no brand, no model, no spec.
 - `NEW TrafficMaster Bridge Coast Oak, 7" x 48" ClickLock Waterproof Luxury Vinyl Plank (23.77sqft/box)`
-  lands on exactly 100 and fits, with no headroom left. Dropping the comma, tightening the
-  dimension spacing, dropping `Luxury`, and using the retailer's unit `case` instead of `box`
-  gives the 91-character version above, which keeps every search term and frees
-  9 characters for a spec a buyer might filter on.
+  fits at exactly 100. Dropping the comma, the dimension spaces, and `Luxury`, and using the
+  retailer's unit `case`, gives the 91-character version above. It keeps every search term and
+  leaves 9 characters for another spec.
 
 ## Description
 
@@ -248,8 +219,7 @@ Message me to arrange a time to meet or ask questions!
 ## Worked example
 
 The benchmark listing. Its tiers come from
-`price-ladder.ts --list 30 --units 390 --cost 15 --retail 36`. Step 5 hands these over as two
-blocks.
+`price-ladder.ts --list 30 --units 390 --cost 15 --retail 36`.
 
 Title:
 

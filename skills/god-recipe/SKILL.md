@@ -5,18 +5,16 @@ description: "Build a \"god recipe\": compare the web's highest-rated, best-test
 
 # God recipe
 
-Turn many good recipes for one dish into a single best one. The comparison is the evidence. Every
-choice in the final recipe traces to the sources that support it.
+Every choice in the final recipe traces to the sources that support it.
 
 ## Inputs
 
 - **The dish.** When the user names only ingredients ("2 Chinese eggplants"), pick the dish that
   best showcases them, usually the canonical dish for that ingredient in its home cuisine. Build
-  the god recipe for that dish, and offer two alternatives in the template's opening lines so the
-  user can ask for either. When a dish name covers genuinely
-  different styles (Sichuan or Cantonese eggplant with garlic sauce, Texas or Cincinnati chili),
-  pick the one the strongest sources treat as standard and say so. Ask only when the user's words
-  point both ways.
+  the god recipe for that dish, and offer two alternatives in the template's opening lines. When a
+  dish name covers genuinely different styles (Sichuan or Cantonese eggplant with garlic sauce,
+  Texas or Cincinnati chili), pick the one the strongest sources treat as standard and say so. Ask
+  only when the user's words point both ways.
 - **Constraints, when given.** Ingredients on hand, servings, equipment (no oven, air fryer, stand
   mixer), diet, time, and pan size. Convert a count to weight with the sources' own statements,
   such as "1 lb (2 to 3 eggplants)". When they disagree, take the middle of their figures, state
@@ -40,7 +38,7 @@ wrapper) and loose mode to the rest.
 
 ## 2. Gather candidates
 
-Collect 6 to 10 recipes with WebSearch. Prefer variety of trustworthy sources over volume:
+Collect 6 to 10 recipes with WebSearch, favoring a variety of trustworthy sources over volume:
 
 - **Tested kitchens** that publish their testing: Serious Eats (especially J. Kenji López-Alt and
   Stella Parks), America's Test Kitchen and Cook's Illustrated, King Arthur Baking for baking, NYT
@@ -57,9 +55,9 @@ Weigh evidence in this order:
 2. Agreement among independent cuisine authorities.
 3. Rating count. Judge it by count, not stars: a 4.6 from 19,000 ratings beats a 5.0 from 30.
 
-This order ranks candidates for the same dish and style. A tested recipe for a different style of
-dish is a comparison point, not the base. For a niche dish where every count is small, agreement
-among authorities carries the decision.
+This order ranks candidates for the same dish and style. A tested recipe for a different style is
+a comparison point, not the base. For a niche dish where every count is small, agreement among
+authorities carries the decision.
 
 Skip content farms, AI-generated pages, recipes without quantities, and copies of a recipe you
 already hold. Keep a near-duplicate only when it is your tested evidence for a graft.
@@ -67,10 +65,9 @@ already hold. Keep a near-duplicate only when it is your tested evidence for a g
 When WebSearch refuses a domain, run the extractor's `--links` mode on the site's own search page,
 such as `https://www.allrecipes.com/search?q=chocolate+chip+cookies`. It lists the site's links
 with their anchor text, which on Allrecipes includes rating counts. When `--links` is blocked,
-read the search page through the **agent-chrome** skill. Never build a recipe URL yourself. A
-URL that appears in search results, a summary, or a site's links is fine to try,
-because the extractor confirms it. A WebSearch summary only points you to pages. Use no quantity,
-technique, or claim that you saw only in a summary.
+read the search page through the **agent-chrome** skill. Never build a recipe URL yourself. A URL
+that appears in search results, a summary, or a site's links is fine to try, because the extractor
+confirms it. Use no quantity, technique, or claim that you saw only in a search summary.
 
 ## 3. Extract quantities verbatim
 
@@ -81,40 +78,36 @@ bun "${CLAUDE_SKILL_DIR}/scripts/recipe-extract.ts" [--reviews] [--text | --link
 ```
 
 It prints JSON per recipe: name, author, rating and count, yield, times, ingredient lines exactly
-as published, and instruction steps. It needs `curl` on PATH.
+as published, and instruction steps.
 
 - **Data sources.** It reads the page's schema.org Recipe data. When the page has none, or
   Cloudflare blocks it, it falls back to the WP Recipe Maker API that many food blogs expose.
   The `source` field says which one it used.
 - **`--reviews`** adds review and comment text, up to 100 per recipe. Most publishers embed 20 or
-  fewer reviews in their recipe data, and some, such as America's Test Kitchen, embed none.
+  fewer, and some, such as America's Test Kitchen, embed none.
 - **`--text`** returns the page's visible text instead. Use it for pages with no structured data,
-  such as Smitten Kitchen, NCHFP, and publishers' weight charts. `--links` lists a page's
-  same-site links instead, for site search pages. `--text` reads PDFs too, when Poppler's
+  such as Smitten Kitchen, NCHFP, and publishers' weight charts. It reads PDFs too, when Poppler's
   `pdftotext` is on PATH. Save the output to a temporary file and search it, since pages with
   comments can run past 200,000 characters.
+- **`--links`** lists a page's same-site links instead, for site search pages.
 - **Errors.** A URL that fails comes back with an `error` field. A Cloudflare challenge says so,
-  because the page may still exist. The script exits 1 only when every URL failed.
+  because the page may still exist.
 
 When the extractor fails, try these in order:
 
-1. `--text`, unless the failure was an HTTP error. It sends the same request, so it fails the same
-   way.
+1. `--text`, unless the failure was an HTTP error, since it sends the same request.
 2. The **agent-chrome** skill, for a page that blocked the extractor, returned a bot check, or
-   showed no recipe without JavaScript. Batch a few blocked candidates from one site per brief.
+   showed no recipe without JavaScript. Put a few blocked candidates from one site in each brief.
    Ask the worker to copy the ingredient list, yields, and method from the snapshot text, and to
-   flag any line it could not copy whole. Unflagged quantities count as verified; flagged ones
-   stay unverified.
-3. WebFetch, asking for the ingredient list, when agent-chrome could not read the page. It
-   paraphrases and rounds, so mark those quantities as unverified.
-4. A secondary copy, only when the original is unreadable. Check the copy against whatever you can
-   see of the original, such as a search snippet or a second copy. Cite it as "<original> via
-   <linked copy>".
+   flag any line it could not copy whole. Unflagged lines count as verified; flagged ones do not.
+3. WebFetch, asking for the ingredient list. It paraphrases and rounds, so its quantities are
+   unverified.
+4. A secondary copy, only when the original is unreadable. Check it against whatever you can see
+   of the original, such as a search snippet or a second copy, and cite it as
+   "<original> via <linked copy>".
 
-In strict mode, never let an unverified number decide a ratio, whichever route it came from.
-
-When every route fails, drop the source and do not link it. Name it once under Sources as
-unreadable.
+In strict mode, never let an unverified number decide a ratio. When every route fails, do not link
+the source. Name it once under Sources as unreadable.
 
 Mine the `--reviews` output and recipe notes for changes that cooks repeat ("cut the sugar by a
 third", "double the garlic"). Report how many reviews you read. A tweak that a meaningful share of
@@ -158,8 +151,7 @@ Choose the base by these criteria, in order:
 3. It is closest to the target style. A tested recipe whose stated goal matches the user's words
    wins here.
 
-When candidates still tie, apply step 2's evidence order: agreement among sources, then rating
-count.
+When candidates still tie, apply step 2's evidence order.
 
 Graft other candidates' improvements onto the base only in these two cases:
 
@@ -173,8 +165,7 @@ A same-weight swap between ingredients that behave differently counts as a struc
 Examples: white sugar for brown, butter for oil, all-purpose flour for bread flour.
 
 A graft can change how the base bakes, as chilled or rested dough does. Keep the base's
-temperature, lead with its doneness cue, and label any time adjustment that no source states as an
-estimate.
+temperature and lead with its doneness cue.
 
 Check every changed structural quantity against
 [structure-guardrails.md](${CLAUDE_SKILL_DIR}/references/structure-guardrails.md).
@@ -216,8 +207,7 @@ Mark any source with unverified quantities (flagged agent-chrome lines or the We
 or quantities from a secondary copy. Name sources you could not read, unlinked.>
 ```
 
-Sources rarely publish active time. Label any time you estimated as an estimate. Link only pages you
-actually read. Keep the step 4 comparison table out of the deliverable unless the user asks. The
-"Why it works" bullets summarize it. When the comparison shows two styles that are both excellent, deliver the god recipe
-for the requested or canonical style and describe the other in one paragraph rather than splitting
-the difference.
+Label any time no source states, active time included, as an estimate. Link only pages you
+actually read. Keep the step 4 comparison table out of the deliverable unless the user asks. When
+the comparison shows two excellent styles, deliver the requested or canonical one and describe the
+other in one paragraph rather than splitting the difference.

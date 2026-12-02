@@ -1,9 +1,8 @@
 # Structure guardrails
 
-Read this in strict mode, before you change any structural quantity in the base recipe and again
-when you check the final recipe. These figures are sanity ranges for catching a broken synthesis.
-They are not targets. A tested recipe that sits outside a range on purpose (a very sweet cookie, a
-90% hydration focaccia) is right. Your change is what has to justify itself.
+These figures are sanity ranges for catching a broken synthesis, not targets. A tested recipe that
+sits outside a range on purpose (a very sweet cookie, a 90% hydration focaccia) is right. Your
+change is what has to justify itself.
 
 Where this file gives no range for a component, as with sugar, fat, and fruit in quick breads and
 cakes, the spread across your tested candidates is the range. A change that lands outside every
@@ -104,8 +103,7 @@ Scale batter by pan area, not by diameter. A 9-inch round is about 64 sq in, the
 8-inch square. A 9 by 5-inch loaf pan is 45 sq in, and a 9 by 13-inch pan is 117 sq in. A new depth
 changes the bake time, so give a doneness cue rather than a converted time.
 
-When the user's ingredient amount and pan both constrain the recipe, prefer a base written for
-both. When you must scale, scale to the binding constraint, then check that the batter fills the
+When you must scale, scale to the binding constraint, then check that the batter fills the
 pan to the base recipe's depth. A short loaf or an overflowing pan means you chose the wrong base.
 
 ## Structure-critical cooking outside baking
@@ -118,8 +116,7 @@ These follow strict mode too:
 - **Brines, fermentation, and refrigerator pickles.** Salt and acid percentages decide safety and
   texture.
 
-Home canning and nitrite cures are not synthesized at all. They follow
-[tested-only.md](tested-only.md).
+Home canning and nitrite cures follow [tested-only.md](tested-only.md).
 
 ## Safe internal temperatures
 
