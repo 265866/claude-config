@@ -5,12 +5,7 @@ description: Edit prose for clear wording, concrete claims, and the intended ton
 
 # Edit prose
 
-Edit text for clarity while preserving meaning, evidence, quotations, and the intended voice. Style is not proof of authorship.
-
-## Process
-
-1. Scan for the patterns below.
-2. Rewrite. Preserve meaning. Match intended tone.
+Scan for the patterns below and rewrite them. Preserve meaning, evidence, quotations, and the intended voice.
 
 ## Patterns to detect and fix
 
@@ -32,8 +27,8 @@ Rule numbers are stable ids that other skills cite. A removed rule leaves a gap.
 
 ### Style
 
-13. **Em dash overuse.** Avoid em dashes entirely. Use periods or commas only (no parentheses, no en dashes, no hyphen-as-dash substitutes). If a thought needs separation, end the sentence or use a comma.
-14. **Colon overuse.** Colons are fine before a list or example. Not as mid-sentence connectors. "If you're coming from traditional automation: instead of registering event handlers, you describe conditions" adds nothing with the colon. Rewrite to let the point stand on its own without comparison framing. "Describing when the scheduler should fire works best as plain English." Same meaning, no crutch punctuation.
+13. **Em dash overuse.** Avoid em dashes entirely. Replace one with a period or a comma, not with parentheses, an en dash, or a hyphen used as a dash.
+14. **Colon overuse.** Use a colon only before a list or example, never as a mid-sentence connector. "If you're coming from traditional automation: you describe conditions" becomes "Describe when the scheduler should fire in plain English."
 15. **Boldface overuse.** Don't bold every proper noun or acronym.
 16. **Inline-header lists.** The tell is a bold label and colon that restates the line: "**Performance:** Performance improved...". Convert those to prose. A bold lead-in that ends in a period, names the item, and is followed by genuinely new detail ("**Schema in TypeScript.** Tables live in one file.") is fine, not a tell.
 17. **Title case headings.** Use sentence case.
@@ -53,7 +48,7 @@ Rule numbers are stable ids that other skills cite. A removed rule leaves a gap.
 
 ### Jargon
 
-26. **Abstract metaphor nouns.** Substrate, wedge, vector, locus, vantage, nexus, primitive (as noun), harness (as metaphor), surface (as in "API surface"), bedrock, scaffolding (as metaphor), modality, paradigm, gold-plating, ratchet (as metaphor), evacuate (for moving code), endgame, north star, flywheel. These read as technical but usually have a plainer concrete word. "Substrate" becomes "base". "Wedge in" becomes "add". "Vector" becomes "way" or "method". "Gold-plating" becomes "more than the job needs". "Ratchet" becomes the mechanism's real name or "a limit that only tightens". "Evacuate" becomes "move out". "Endgame" becomes "the last phase". Pick the concrete word. A literal technical term is not a metaphor: a test harness is a real program, and "the matching surface" in this profile means the real UI, CLI, or service under test. Keep such a term when the document uses it consistently for one thing.
+26. **Abstract metaphor nouns.** Substrate, wedge, vector, locus, vantage, nexus, primitive (as noun), harness (as metaphor), surface (as in "API surface"), bedrock, scaffolding (as metaphor), modality, paradigm, gold-plating, ratchet (as metaphor), evacuate (for moving code), endgame, north star, flywheel. Use the plain concrete word: "substrate" becomes "base", "ratchet" becomes the mechanism's real name or "a limit that only tightens", and "evacuate" becomes "move out". A literal technical term is not a metaphor. A test harness is a real program, and "the matching surface" in this profile means the real UI, CLI, or service under test. Keep such a term when the document uses it consistently for one thing.
 
 ### Plain speech
 

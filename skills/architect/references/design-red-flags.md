@@ -1,6 +1,6 @@
 # Design red flags
 
-Screen every candidate before synthesis. A red flag is a reason to revise or reject the shape. A flag in existing code outside the task's scope is reported, not fixed. In a design the user chose, report the flag instead of overriding the design.
+A red flag is a reason to revise or reject a candidate. Report a flag in existing code outside the task's scope, or in a design the user chose, instead of fixing or overriding it.
 
 ## Shallow module
 

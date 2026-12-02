@@ -1,20 +1,33 @@
 ---
 name: author-skill
-description: Create or revise a task-specific Claude Code skill with native metadata, focused instructions, supporting resources, and behavioral validation. Use for skill authoring or description tuning, not profile setup or automatic memory capture.
+description: Create or revise a Claude Code skill with native metadata, focused instructions, resources, and behavioral validation. Use for skill authoring or description tuning, not profile setup or automatic memory capture.
 ---
 
 # Author a skill
 
-Create the smallest reusable instruction set that changes an agent's decisions for the actual task. Assume the agent already knows ordinary engineering. Preserve the user's scope and the ask-first actions in CLAUDE.md (Authorization and ownership). A skill must not imply permission for those actions or for unrelated profile edits.
+Write the smallest instruction set that changes the agent's decisions for the task. Assume it already knows ordinary engineering. A skill must not imply permission for the ask-first actions in CLAUDE.md or for unrelated profile edits.
 
-1. Inspect existing skills and repository conventions before creating a new one. Update the real existing home when it covers the workflow. Do not introduce abstractions or auxiliary files without a concrete use.
-2. Use a lowercase-hyphen directory under project .claude/skills/ for project-specific work, or the active profile's skills/ directory when the user requested a personal skill. Resolve the active profile using the loaded profile CLAUDE.md's resource definition: CLAUDE_CONFIG_DIR when set, otherwise the directory containing that CLAUDE.md. Skill creation does not authorize changing a user's personal profile unless that is the requested scope.
-3. Write SKILL.md with YAML frontmatter containing name equal to the folder and one description scalar that says what the skill does and when to use it. Use native optional fields only when required, such as when_to_use, arguments, argument-hint, disallowed-tools, background, shell, allowed-tools, disable-model-invocation, user-invocable, context, agent, model, effort, hooks, paths. Never use another harness's UI metadata or invent a built-in skill. Omit model and effort unless the user explicitly requests a different policy so this profile's model and effort ceiling remain effective.
-4. Keep the entrypoint focused. Keep guidance needed on every call inline in SKILL.md, and put worker prompt templates in references/. Put substantial conditional procedures or schemas in references/; put deterministic repeated work in scripts/; put output templates in assets/ only when needed. Link each resource from its caller and explain when it is read. Remove placeholders, duplicated instructions, setup guides, and orphaned resources.
-5. In invoked SKILL markdown, use ${CLAUDE_SKILL_DIR} for bundled resource paths. That expansion does not occur in referenced documents or CLAUDE.md. Resolve resources before assigning them to workers. Let the main coordinator choose execution through [execution guidance](${CLAUDE_SKILL_DIR}/../../references/execution.md). A domain skill defines its stages, evidence, and acceptance criteria rather than repeating scheduler APIs. Worker role prompts bound the assignment and prohibit rerouting or launching the enclosing procedure. Omit runtime mechanics from each skill when the shared guide already owns them.
-6. When the workflow crosses a real boundary, validate it with a realistic happy path, an edge case, and the regression that matters. Prefer existing real dependencies and fixtures. A regex that restates the skill's wording does not prove behavior. A complex skill gets an independent fresh-context evaluation using only the skill and raw task artifacts; keep evaluation outputs in a temporary workspace and within existing authorization.
-7. Validate frontmatter as YAML, the folder/name relationship, resource resolution, and native metadata before declaring done. Run any existing native or repository validator, and run changed scripts through the package manager rules/toolchains.md selects for the project. Add a validator or dependency to the project when the check needs it, and report it. Add one to the profile only when profile maintenance is the requested scope. Throwaway installs outside both follow the profile's toolchain rules. Document unavailable checks honestly.
+1. Check existing skills and repository conventions first. Update the existing skill when it already covers the workflow. Add no abstraction or file without a concrete use.
+2. Put a project skill in a lowercase-hyphen folder under the project's `.claude/skills/`. Use the active profile's `skills/` only when the user asked for a personal skill.
+3. Write SKILL.md with YAML frontmatter holding `name`, equal to the folder, and one `description` scalar. Add native optional fields only when needed: `when_to_use`, `arguments`, `argument-hint`, `disallowed-tools`, `background`, `shell`, `allowed-tools`, `disable-model-invocation`, `user-invocable`, `context`, `agent`, `model`, `effort`, `hooks`, `paths`. Never invent fields or copy another harness's metadata. Omit `model` and `effort` unless the user asks, so the profile's model and effort ceiling applies.
+4. Keep SKILL.md to what every call needs. Put worker prompt templates and long conditional procedures or schemas in `references/`, repeated deterministic work in `scripts/`, and output templates in `assets/`. Link each resource from where it is used and say when to read it. Delete placeholders, setup guides, and orphaned files.
+5. Use `${CLAUDE_SKILL_DIR}` for bundled paths in SKILL.md. It does not expand in referenced files or CLAUDE.md, so resolve paths before handing them to workers. Let the coordinator choose execution through [execution guidance](${CLAUDE_SKILL_DIR}/../../references/execution.md), and leave runtime mechanics to it. A worker prompt bounds the assignment and forbids rerouting or relaunching the enclosing procedure.
+6. When the workflow crosses a real boundary, test a realistic happy path, an edge case, and the regression that matters. A regex that restates the skill's wording does not prove behavior. Give a complex skill a fresh-context evaluation that sees only the skill and raw task artifacts, with its outputs in a temporary directory.
+7. Before calling it done, check that the frontmatter parses as YAML, `name` matches the folder, and every linked file exists. Run the repository's skill validator if it has one, and run any changed scripts.
 
-Use the bundled edit-prose skill for final instructions. A discoverable skill normally permits automatic selection. Use disable-model-invocation: true when the user requests explicit-only invocation. When porting an explicit-only helper into an automatically routed workflow, resolve that intent before preserving its old flag. user-invocable: false hides a helper from slash-command menus; it is a separate choice.
+A discoverable skill is selected automatically. Add `disable-model-invocation: true` only when the user wants explicit-only invocation. `user-invocable: false` hides a helper from the slash-command menu, which is a separate choice.
 
-Report the skill path, what requests it handles, the resources it needs, and validation evidence. Do not self-install integrations, schedule jobs, or collect unrelated transcripts.
+## Keep it short
+
+Run final instructions through the edit-prose skill.
+
+- Write the description in one or two sentences: what the skill does, then when to use it. Keep trigger phrases and exclusions.
+- Skip the preamble, and skip any "When to use" list that repeats the description.
+- State each rule once, as a plain imperative. Give the reason in a clause only when it is not obvious.
+- Do not restate CLAUDE.md or rules/toolchains.md. Add only the skill-specific command or detail.
+
+BAD: `description: This skill helps you comprehensively manage the release process, ensuring quality at every stage. Use it whenever releases might be relevant.`
+
+GOOD: `description: Bump the version, tag the release, and publish its notes. Use when the user asks to release or ship a version.`
+
+Report the skill path, the requests it handles, its resources, and the validation evidence. Do not self-install integrations, schedule jobs, or collect unrelated transcripts.
