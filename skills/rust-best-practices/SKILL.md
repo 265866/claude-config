@@ -12,15 +12,15 @@ Respect `rust-version` in Cargo.toml before applying version-gated syntax: let-e
 
 | Rule | Summary |
 |------|---------|
-| Newtypes for domain values | Wrap primitives in a struct with a private field and a fallible constructor. Parse once at the boundary; downstream code trusts the type. |
-| Illegal states unrepresentable | Model state machines as enums with per-variant data, not bool + `Option` bags. Closed string sets become enums, not `&str`. |
+| Newtypes for domain values | Private field, fallible constructor. Parse once at the boundary; downstream code trusts the type. |
+| Illegal states unrepresentable | State machines are enums with per-variant data, not bool + `Option` bags. Closed string sets become enums. |
 | Exhaustive match | No catch-all `_` arm on enums you own; adding a variant must break every match. `_` only for upstream `#[non_exhaustive]` enums. |
 | thiserror for libraries, anyhow for applications | Library: `thiserror` enum callers can match on. Application: `anyhow::Result` everywhere errors are only reported. Never `String` or `Box<dyn Error>` in a public API. |
-| Context at boundaries | Attach what-and-which context where an error crosses a layer: `.with_context(...)` for anyhow, data-carrying variants for typed errors. |
+| Context at boundaries | Where an error crosses a layer, say what and which: `.with_context(...)` for anyhow, data-carrying variants for typed errors. |
 | `?`, let-else, combinators | `?` for propagation, `let-else` for guard clauses, combinators for one-step transforms, `match` when both arms carry logic. |
 | unwrap and expect discipline | Restructure so the `Option` is consumed where it's decided; no check-then-unwrap. A surviving `expect` proves its invariant nearby and its message states the invariant, not the failure. |
-| Panic policy | Recoverable failure returns `Result`; never panic on input, I/O, network, or configuration errors. Panics are for tests and impossible states that mean a programmer bug. |
-| Allocation discipline | Treat allocation, copying, locking, and data layout as design choices. Avoid unneeded `clone`, `to_string`, `collect`, and boxing; prefer explicit loops over iterators when they avoid allocation or early-exit cleanly. Keep code simple until the hot path or data size makes the cost real; benchmark only when the trade-off isn't clear from the code. |
+| Panic policy | Never panic on input, I/O, network, or configuration errors. Panic only in tests and on impossible states that mean a programmer bug. |
+| Allocation discipline | No needless `clone`, `to_string`, or `Box`. Optimize further only on a measured hot path. |
 | Deliberate ownership in signatures | Read: `&str`/`&[T]`/`&T`. Store: take by value. Mutate: `&mut`. `impl Into<String>` only on ergonomics-critical constructors. `Cow` when writes are rare. |
 | Iterator chains, one allocation | Fuse the pipeline; `collect()` once at the end. Filter before you clone. No intermediate `Vec`s, no collect-to-inspect. |
 | Default before builder | `Default` + struct literal for config-like structs. A builder needs to earn it: cross-field validation, private fields in a public API. |

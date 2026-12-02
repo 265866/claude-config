@@ -1,10 +1,8 @@
 # TypeScript patterns
 
-Code examples for the rules in `SKILL.md` that benefit from one. The underlying principles are language-agnostic. See [Type System Discipline](../../../references/principles/type-system-discipline.md) and [Boundary Discipline](../../../references/principles/boundary-discipline.md).
+Code examples for the rules in `SKILL.md` that benefit from one. See [Type System Discipline](../../../references/principles/type-system-discipline.md) and [Boundary Discipline](../../../references/principles/boundary-discipline.md) for the principles.
 
 ## Branded types
-
-Brand primitives so they can't be mixed up. Validate once at the boundary. Downstream code trusts the type.
 
 ```ts
 type AgentId = string & { readonly __brand: "AgentId" };
@@ -27,8 +25,6 @@ Match the `readonly __brand: 'X'` shape. Don't invent a new convention.
 
 ## Discriminated unions
 
-Model variants with a literal discriminant. Every variant shares the field name and each variant's value is unique, so impossible combos can't be represented.
-
 ```ts
 // Don't. Boolean + optionals lets contradictory states exist.
 type DiffState = { loading: boolean; diff?: GitDiff; error?: string };
@@ -43,8 +39,6 @@ type DiffState =
 Pick one discriminant name (`kind`, `type`, `tag`) and stick to it.
 
 ## Constructive modeling
-
-Build the type from parts that are all legal instead of restricting a loose type with runtime checks.
 
 Non-empty, via a variadic tuple:
 
@@ -84,7 +78,7 @@ type TimeRange = { start: Date; end: Date }; // start <= end
 type TimeRange = { start: Date; durationMs: number };
 ```
 
-This removes the stored end timestamp, but a plain `number` still admits negative values, `NaN`, and infinity. At creation, require a finite, nonnegative duration and valid start and derived end dates. Revalidate after changes to the duration or stored date. Brand the duration (per Branded types) only when an API needs to distinguish a validated duration from a raw number. Expose the reading callers need on top (`pairs.flat()`, a `rangeEnd()` helper).
+A plain `number` still admits negative values, `NaN`, and infinity, so validate the duration at creation. Brand it (per Branded types) only when an API needs to distinguish a validated duration from a raw number. Expose the reading callers need on top (`pairs.flat()`, a `rangeEnd()` helper).
 
 ## Simplest total type
 
@@ -112,27 +106,11 @@ Weakening the result to `Session | undefined` is the other total signature.
 
 ## `unknown` over `any`
 
-External data is always `unknown`. Narrow before use.
-
-```ts
-// Don't
-function handle(input: any) {
-  return input.foo.bar;
-}
-
-// Do
-function handle(input: unknown) {
-  if (typeof input === "object" && input !== null && "foo" in input) {
-    // narrowed; compiler verifies access
-  }
-}
-```
-
-External sources include RPC payloads, `JSON.parse`, `postMessage`, IPC, file contents, environment variables, database results.
+External sources include RPC payloads, `JSON.parse`, `postMessage`, IPC, file contents, environment variables, and database results. Narrow before use.
 
 ## Schemas before hand-rolled guards
 
-Before writing a property-by-property type guard for external data, look for the repository's runtime schema library and existing schemas. Let one schema own validation and derive the TypeScript type from it. Do not maintain a schema, a duplicate interface, and a guard that can drift apart.
+Let one schema own validation and derive the TypeScript type from it. Do not maintain a schema, a duplicate interface, and a guard that can drift apart.
 
 ```ts
 import { z } from "zod";
@@ -149,9 +127,9 @@ function parseUser(input: unknown): User {
 }
 ```
 
-Use `safeParse` when failure is an expected branch. Use the equivalent inference helper when the repository uses another schema library. Do not add a new schema dependency for one guard. This rule prefers the schema system the codebase already trusts.
+Use `safeParse` when failure is an expected branch, and the equivalent inference helper for another schema library. Do not add a new schema dependency for one guard.
 
-When another source owns the type, such as generated code or another package, derive the schema from that source if the repository already generates schemas from it. Otherwise, check a schema you write by hand against the type with `satisfies`. When no other source owns the type, derive the type from the schema as above. The outer `satisfies` checks field types one way. It rejects a schema that misses a required field, but it accepts an extra field or a missing optional one. The inner `satisfies Record<keyof User, z.ZodType>` on the shape closes that gap. It fails to compile when the shape misses any key of the type, optional or not, or adds a key the type lacks. Prefer `satisfies` to a `z.ZodType<User>` annotation, which erases the object schema's methods, such as `.extend`.
+When another source owns the type, such as generated code or another package, and the repository does not already generate schemas from it, check a hand-written schema against the type with `satisfies`. The outer `satisfies` checks field types one way. It rejects a schema that misses a required field, but it accepts an extra field or a missing optional one. The inner `satisfies Record<keyof User, z.ZodType>` on the shape closes that gap. It fails to compile when the shape misses any key of the type, optional or not, or adds a key the type lacks. Prefer `satisfies` to a `z.ZodType<User>` annotation, which erases the object schema's methods, such as `.extend`.
 
 ```ts
 import type { User } from "./generated/user.js"; // { id: string; name: string }
@@ -161,12 +139,7 @@ const UserSchema = z.object({ id: z.string(), name: z.string() } satisfies Recor
 
 ## No `as` casts
 
-Every `as` is a potential runtime crash. Cast only after the type system has verified the claim.
-
 ```ts
-// Don't
-const user = data as User;
-
 // Don't. The guard checks one field and claims the whole type.
 function isUser(data: unknown): data is User {
   return typeof data === "object" && data !== null && "id" in data;
@@ -202,14 +175,6 @@ When refactoring an `as` out of existing code, identify why TypeScript can't inf
 
 ## Narrowing hierarchy
 
-From best to last-resort:
-
-1. **Discriminated union switch / if.** Compiler narrows automatically.
-2. **`in` operator.** `"key" in obj` narrows to variants containing that key.
-3. **`typeof` / `instanceof`.** For primitives and class instances.
-4. **User-defined type guard.** When the above aren't enough.
-5. **`as` cast.** Only after validation.
-
 ```ts
 function area(s: Shape): number {
   if ("radius" in s) return Math.PI * s.radius ** 2; // narrowed to circle
@@ -218,8 +183,6 @@ function area(s: Shape): number {
 ```
 
 ## Type guards
-
-A guard must actually verify the claim. A lying guard is worse than `as`.
 
 ```ts
 function isCircle(s: Shape): s is Shape & { kind: "circle" } {
@@ -230,8 +193,6 @@ function isCircle(s: Shape): s is Shape & { kind: "circle" } {
 Prefer discriminant narrowing when possible.
 
 ## Exhaustiveness
-
-In default arms, assign the switched value to a `never`-typed local.
 
 ```ts
 // Value-returning switch
@@ -265,8 +226,6 @@ function handle(s: Shape): void {
 }
 ```
 
-Return-style in value-returning switches, void-style in statement switches.
-
 ## `satisfies` over `as`
 
 `satisfies` checks the value against the type but keeps the expression's inferred type. A literal stays literal when the target property is a literal union (or with `as const`); against a plain `string` property it widens either way.
@@ -284,51 +243,19 @@ const config = { theme: "dark", cols: 3 } satisfies Config;
 
 ## Boundary validation
 
-Validate once where data crosses in. Trust types inside. See [Boundary Discipline](../../../references/principles/boundary-discipline.md).
-
 - **Wire formats** (proto, JSON-RPC): parse with `ignoreUnknownFields` so forward-compatible changes don't break old clients.
 - **Persisted JSON:** versioned blob with a try/catch around the parse.
 - **Don't re-validate** deep in call chains.
 
 ## Schema-derived types
 
-When a `.proto`, OpenAPI spec, GraphQL schema, or database migration already defines a shape, derive from the generated types instead of duplicating them.
-
-```ts
-// Don't. Duplicate shape, drifts when the schema changes.
-type CheckSummary = {
-  totalCount: number;
-  checks: { name: string; status: string }[];
-};
-function renderChecks(s: CheckSummary) {
-  /* ... */
-}
-
-// Do. Derive from the generated schema type.
-import type { ChecksMessage } from "<generated module>";
-function renderChecks(s: Pick<ChecksMessage, "totalCount" | "checks">) {
-  /* ... */
-}
-```
-
-Reach for `Pick`, `Omit`, `Parameters`, `ReturnType`, `Awaited`, `typeof` before writing a new interface.
+When a `.proto`, OpenAPI spec, GraphQL schema, or database migration already defines a shape, derive from the generated type (`Pick<ChecksMessage, "totalCount" | "checks">`) instead of duplicating it.
 
 ## Object args
 
 ```ts
 // Don't. Four same-typed numbers; swap any two and it still compiles.
 openFile(uri, 10, 1, 10, 1);
-
-// Do. Order-independent, self-documenting.
-openFile({
-  uri,
-  selection: {
-    startLineNumber: 10,
-    startColumn: 1,
-    endLineNumber: 10,
-    endColumn: 1,
-  },
-});
 ```
 
-Skip on hot paths: per-frame render, tokenizers, parsers, anything in a tight loop where the allocation cost matters.
+Skip on hot paths, anywhere in a tight loop where the allocation cost matters.
