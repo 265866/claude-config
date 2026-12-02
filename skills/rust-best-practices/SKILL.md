@@ -20,7 +20,7 @@ Respect `rust-version` in Cargo.toml before applying version-gated syntax: let-e
 | `?`, let-else, combinators | `?` for propagation, `let-else` for guard clauses, combinators for one-step transforms, `match` when both arms carry logic. |
 | unwrap and expect discipline | Restructure so the `Option` is consumed where it's decided; no check-then-unwrap. A surviving `expect` proves its invariant nearby and its message states the invariant, not the failure. |
 | Panic policy | Never panic on input, I/O, network, or configuration errors. Panic only in tests and on impossible states that mean a programmer bug. |
-| Allocation discipline | No needless `clone`, `to_string`, or `Box`. Optimize further only on a measured hot path. |
+| Allocation discipline | Treat allocation, copying, locking, and data layout as design choices. No needless `clone`, `to_string`, or boxing; use an explicit loop when it avoids an allocation or exits early more cleanly than a chain. Keep code simple until the hot path or data size makes the cost real; benchmark only when the trade-off isn't clear from the code. |
 | Deliberate ownership in signatures | Read: `&str`/`&[T]`/`&T`. Store: take by value. Mutate: `&mut`. `impl Into<String>` only on ergonomics-critical constructors. `Cow` when writes are rare. |
 | Iterator chains, one allocation | Fuse the pipeline; `collect()` once at the end. Filter before you clone. No intermediate `Vec`s, no collect-to-inspect. |
 | Default before builder | `Default` + struct literal for config-like structs. A builder needs to earn it: cross-field validation, private fields in a public API. |

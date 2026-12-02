@@ -1,6 +1,6 @@
 # Rust project setup
 
-Read this when creating a Rust project, or when adding a workspace, toolchain pin, CI, commit check, release automation, or build profiles to one.
+Read this when creating a Rust project, or when adding a workspace, toolchain pin, CI, commit check, release automation, or build profiles to one. A repository's established setup wins; adapt these to it rather than replacing it.
 
 Replace `<owner>`, `<repo>`, `<lib>`, and each `<sha>` before committing.
 

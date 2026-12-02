@@ -21,7 +21,13 @@ Transcripts are JSONL files under the active profile's `projects/<encoded-projec
 Lead with anything waiting on the user, such as an armed auto-merge on withdrawn work with its command ready. Then give these sections. Deeper detail goes below them or gets cut. When they outgrow a screen, cut detail before threads.
 
 - **Capsule.** At most 5 bullets on what this work is and where it stands.
-- **Threads.** One line each, with exactly one status tag: `[merged #N]`, `[open PR #N]`, `[in flight <branch>]`, `[verified, uncommitted]`, `[unreviewed, uncommitted]`, `[withdrawn, uncommitted]`, `[reverted #N]`, `[planned, not started]`, or `[unknown, <missing evidence>]`. Use the tag for the current state, such as `[reverted #N]` over `[merged #N]`. Name withdrawn or unreviewed files, changes, and half-done operations on the line, and blocked-by-withdrawal work with its withdrawn dependency. Derive the tag from evidence. Unavailable live state cannot back a completion claim.
+- **Threads.** One line each, with exactly one status tag: `[merged #N]`, `[open PR #N]`, `[in flight <branch>]`, `[verified, uncommitted]`, `[unreviewed, uncommitted]`, `[withdrawn, uncommitted]`, `[reverted #N]`, `[planned, not started]`, or `[unknown, <missing evidence>]`. When more than one tag fits, pick by this order:
+  1. A PR tag (`[merged #N]`, `[open PR #N]`, `[reverted #N]`) wins, using the current state (`[reverted #N]` over `[merged #N]`, `[open PR #N]` over `[in flight <branch>]`). The line names any withdrawn or unreviewed files, half-done operation, and armed auto-merge or merge-queue entry on withdrawn work.
+  2. Otherwise `[withdrawn, uncommitted]` wins, including for a half-done operation, while the withdrawn files or operation remain and no later message re-authorizes them.
+  3. Otherwise `[unreviewed, uncommitted]` wins over `[verified, uncommitted]` and `[in flight <branch>]` while the unreviewed files stay uncommitted.
+  4. Withdrawn work with no PR, no withdrawn files, and no half-done operation keeps the tag its other evidence supports, and the line names it withdrawn.
+
+  Name blocked-by-withdrawal work with its withdrawn dependency. Derive the tag from evidence. Unavailable live state cannot back a completion claim.
 - **Problems.** At most 5 recurring ones, including symptoms users keep reporting and any fix that shipped and was reverted, so the next attempt starts where the last one failed.
 - **Next move.** The single most useful next action, concrete.
 

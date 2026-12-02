@@ -14,7 +14,7 @@ Exercise an interactive CLI through a repeatable local harness instead of poking
 3. If none exists, launch the CLI in an isolated terminal session with deterministic env vars.
 4. Capture the screen before interacting.
 5. Send one action at a time: text, Enter, arrows, Escape, Ctrl-C, or resize.
-6. Wait for a concrete screen pattern with a timeout before the next action, never a bare `sleep`.
+6. Wait for a concrete screen pattern with a timeout before the next action. If you must sleep, explain why.
 7. Save the transcript and any profile artifacts.
 8. Kill the session cleanly.
 

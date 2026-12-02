@@ -10,6 +10,7 @@ Write so a tired engineer understands on the first read. Apply the **edit-prose*
 - When a rule makes a sentence worse, fix the sentence another way or leave it alone. A sentence that follows every rule and sounds unnatural has failed.
 - The codebase is the word list. Write the real symbol, file, flag, or command name, not a synonym or a description of it.
 - A named pattern is fine when the doc says what it means the first time.
+- When you meet invented jargon that edit-prose does not list, propose the term and its replacement as an addition to edit-prose's abstract-metaphor rule in your reply, with the diff. Don't edit that skill.
 
 ## Vary the rhythm
 

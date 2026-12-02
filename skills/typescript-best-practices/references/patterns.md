@@ -78,7 +78,7 @@ type TimeRange = { start: Date; end: Date }; // start <= end
 type TimeRange = { start: Date; durationMs: number };
 ```
 
-A plain `number` still admits negative values, `NaN`, and infinity, so validate the duration at creation. Brand it (per Branded types) only when an API needs to distinguish a validated duration from a raw number. Expose the reading callers need on top (`pairs.flat()`, a `rangeEnd()` helper).
+A plain `number` still admits negative values, `NaN`, and infinity, so at creation require a finite, nonnegative duration and valid start and derived end dates. Revalidate after changes to the duration or stored date. Brand it (per Branded types) only when an API needs to distinguish a validated duration from a raw number. Expose the reading callers need on top (`pairs.flat()`, a `rangeEnd()` helper).
 
 ## Simplest total type
 

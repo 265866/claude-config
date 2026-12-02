@@ -7,7 +7,7 @@ description: "Vet a perf measurement (limiter, tuning, limits, errors, repeatabi
 
 Use this for every performance number you produce: a PR's before and after, a regression claim, the harness for a sustained metric loop, or a library or config choice. Answer each question with evidence from a run, not a guess about the code. [Explain the Number](${CLAUDE_SKILL_DIR}/../../references/principles/explain-the-number.md) says why, and [Tools by OS](#tools-by-os) lists the commands.
 
-**Ballpark.** When the user asked for a ballpark, run once and check only questions 4 and 7, unless that run looks wrong. Report each side's number with its unit, labeled one run, with no range, limiter, or faster or slower verdict. A missing limiter does not make a ballpark inconclusive. A choice between options is never a ballpark.
+**Ballpark.** When the user asked for a ballpark, run once and check only questions 4 and 7, unless that run looks wrong. It needs no decision result or noise floor. Report each side's number with its unit, labeled one run, with no range, limiter, or faster or slower verdict. A missing limiter does not make a ballpark inconclusive. A choice between options is never a ballpark.
 
 ## Before you run anything
 

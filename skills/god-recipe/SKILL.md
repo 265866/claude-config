@@ -78,7 +78,7 @@ bun "${CLAUDE_SKILL_DIR}/scripts/recipe-extract.ts" [--reviews] [--text | --link
 ```
 
 It prints JSON per recipe: name, author, rating and count, yield, times, ingredient lines exactly
-as published, and instruction steps.
+as published, and instruction steps. It needs `curl` on PATH.
 
 - **Data sources.** It reads the page's schema.org Recipe data. When the page has none, or
   Cloudflare blocks it, it falls back to the WP Recipe Maker API that many food blogs expose.
@@ -91,7 +91,8 @@ as published, and instruction steps.
   comments can run past 200,000 characters.
 - **`--links`** lists a page's same-site links instead, for site search pages.
 - **Errors.** A URL that fails comes back with an `error` field. A Cloudflare challenge says so,
-  because the page may still exist.
+  because the page may still exist. The script exits 1 only when every URL failed, so check each
+  result for `error` even on exit 0.
 
 When the extractor fails, try these in order:
 

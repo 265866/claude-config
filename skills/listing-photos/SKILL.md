@@ -47,7 +47,8 @@ View every preview, then edit `plan.json`. List order is listing order. For each
   its own subfolder, numbered from `01.jpg`, and a batch often mixes several products.
 - **Order and `include`**: the cover comes first, then the other sides, the label or UPC close-up,
   and the quantity shot. Set `include: false` on near-duplicates, keeping the sharper, brighter
-  shot. Keep at most 10, Facebook's per-listing limit.
+  shot. Keep at most 10, Facebook's per-listing limit
+  according to seller guides (Meta does not publish it).
 - **Cover**: the whole item face-on, showing the front panel with the product picture, with
   nothing important outside the center square, because the feed crops to a square. For a lot, use
   the group shot when the product stays recognizable in it; otherwise lead with one unit and put
