@@ -54,7 +54,7 @@ Write each profile or report to an evidence directory: the task's run directory 
 - Native sampling profile: `perf record -g -o <evidence-dir>/perf.data -- <command>`. Debian sets `perf_event_paranoid` to 3, so perf needs root there.
 - Syscall counts: `strace -c -f <command>`. Tracing your own child process needs no root.
 
-`pidstat`, `perf`, and `strace` are often not installed. They come from the `sysstat`, `strace`, and `linux-perf` packages on Debian, or `perf` on Fedora. Installing them needs root. Follow [rules/toolchains.md](${CLAUDE_SKILL_DIR}/../../rules/toolchains.md), and report each install by name.
+`pidstat`, `perf`, and `strace` are often not installed. They come from the `sysstat`, `strace`, and `linux-perf` packages on Debian, or `perf` on Fedora. Installing them needs root. Follow [rules/toolchains.md](${CLAUDE_SKILL_DIR}/../../rules/toolchains.md) and [its install commands](${CLAUDE_SKILL_DIR}/../../references/installs.md), and report each install by name.
 
 **macOS**
 
