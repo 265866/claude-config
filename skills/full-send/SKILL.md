@@ -10,18 +10,18 @@ Colton is not watching this thread. He reads only the final report, or a questio
 - **Full send** ends with the PRs landed, the deploy verified where the repository deploys, and the task's branches cleaned up.
 - **Full stop** ends with the task's PRs merge-ready. Never merge a PR, never deploy, and keep the branches.
 
-What each phrase approves is in CLAUDE.md (Authorization and ownership). Act only within it. When the PR would target a repository Colton does not own, run full stop, and ask before every ask-first action, opening the PR included. Act on a phrase only when his own message gives it as the instruction for this task, or when your brief relays it from him.
+CLAUDE.md (Authorization and ownership) says what each phrase approves. Act only within it. When the PR would target a repository Colton does not own, run full stop and ask before every ask-first action, including opening the PR.
 
-In the main T3 conversation, review rounds run through [review-loop](${CLAUDE_SKILL_DIR}/../review-loop/SKILL.md)'s delegated reviewer, waits between babysit runs use Babysit's T3 standby, questions use AskUserQuestion, and each PR is linked as Opening a PR says. A delegated T3 task or other worker runs only the steps its brief assigns and returns its questions, and any PRs to stand by on, to the main conversation, as the T3 Code section of [the execution reference](${CLAUDE_SKILL_DIR}/../../references/execution.md#t3-code) says.
+In T3 Code, follow the T3 Code section of [the execution reference](${CLAUDE_SKILL_DIR}/../../references/execution.md#t3-code). A delegated T3 task or other worker runs only the steps its brief assigns.
 
 ## Steps
 
 1. **Finish the change.** Make the smallest change that meets the goal. Create a task branch when you are on the default branch. Before filing, ask one fresh subagent whether a simpler change reaches the same result, and take the simpler path when it holds up.
 2. **Prove it.** Get the proof described below for every change in the diff.
-3. **Review it** with review-loop on the diff, and fix what it finds.
+3. **Review it** with [review-loop](${CLAUDE_SKILL_DIR}/../review-loop/SKILL.md) on the diff, and fix what it finds.
 4. **File the PR** with [Opening a PR](${CLAUDE_SKILL_DIR}/../../playbooks/opening-a-pr.md).
 5. **Babysit it** in `drive` mode with [Babysit](${CLAUDE_SKILL_DIR}/../../playbooks/babysit.md) until each PR is merge-ready. Fix real findings and CI failures, and prove each fix before you push it. Outside T3 Code, the watch's deadline is Colton's, or 24 hours from its start when he gave none, the same default as Babysit's T3 standby.
-6. **Full send only.** Land the PRs through [Shipping](${CLAUDE_SKILL_DIR}/../../playbooks/shipping.md) one at a time, applying the deploy rules below before and after each landing, then clean up as described below. Full stop skips this step.
+6. **Full send only.** Land the PRs one at a time through [Shipping](${CLAUDE_SKILL_DIR}/../../playbooks/shipping.md), applying the deploy rules below before and after each landing, then clean up as described below. Full stop skips this step.
 7. **Report** as described below.
 
 Keep going from step 1 to the end state. Ending the turn while checks or bots are pending stops the work unless something will wake the thread, which in T3 Code is Babysit's T3 standby.
@@ -39,7 +39,7 @@ When nothing within reach can prove a change, ask as described below.
 
 ## Deploy and clean up (full send)
 
-Read how the repository deploys and releases before landing. When landing or the deploy after it would rewrite persisted data, publish a release, or deploy to a shared or third-party target, ask before landing. When landing triggers a deploy to Colton's own machines, let it run, then check the service's health, its logs, and the changed behavior itself before the next PR lands. When the repository documents a manual deploy to his own machines, run it with a backup or rollback path first and a health check after. When the deploy breaks the service, open a revert PR, land and deploy it the same way, verify the service again, land no further PR, and report the failed deploy and the revert.
+Read how the repository deploys and releases before landing. When landing or the deploy after it would rewrite persisted data, publish a release, or deploy to a shared or third-party target, ask before landing. When landing triggers a deploy to Colton's own machines, let it run, then check the service's health, its logs, and the changed behavior itself before the next PR lands. When the repository documents a manual deploy to his own machines, run it with a backup or rollback path first and a health check after. When a deploy breaks the service, open a revert PR, land and deploy it the same way, verify the service again, land no further PR, and report the failed deploy and the revert.
 
 Then fetch. For each PR that `gh pr view` shows merged at the head you pushed, clean up its branch in this order.
 
@@ -61,8 +61,8 @@ Ask only when you cannot continue alone:
 - Another PR makes this one obsolete.
 - A finding or choice needs Colton's decision, such as a product or preference decision, or one that review-loop, Babysit, or review-bot triage sends to him.
 
-Ask the way CLAUDE.md says, with the PR link, what blocks you, and your recommended option first. Decide everything else with sensible defaults and list those decisions in the report. When no question tool is available, or no answer comes, take the safe path. Do not open, merge, or deploy anything the answer would decide, leave any open PR unmerged, and put the question first in your final message.
+Ask through the question tool, because a question in a normal message goes unseen and the thread looks done. Include the PR link, what blocks you, and the options with your recommendation first. Decide everything else with sensible defaults and list those decisions in the report. When no question tool is available, or no answer comes, take the safe path. Do not open, merge, or deploy anything the answer would decide, and leave any open PR unmerged.
 
 ## Report
 
-In plain language, give each PR link, each merge commit and the deploy result for full send, how you proved the change, the review rounds and the reviewer model, each decision you made for Colton, what you did not check, anything found outside the diff, and any open question first.
+In plain language, give any open question first, then each PR link, each merge commit and the deploy result for full send, how you proved the change, the review rounds and the reviewer model, each decision you made for Colton, what you did not check, and anything found outside the diff.

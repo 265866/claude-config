@@ -5,22 +5,33 @@ description: Simplify a scoped diff, remove unnecessary comments and defensive c
 
 # Clean code
 
-Review the scoped diff against the actual base branch. Remove unnecessary code and patterns that conflict with the surrounding design. Style is not evidence of authorship. A review-only request produces findings without edits.
+Review the scoped diff against the actual base branch, and remove unnecessary code and patterns that conflict with the surrounding file and codebase. A review-only request produces findings without edits.
 
-## Focus Areas
+## Focus areas
 
-- Extra comments that are unnecessary or inconsistent with local style
+- Comments that are unnecessary or inconsistent with local style
 - Defensive checks or try/catch blocks that are abnormal for trusted code paths
 - Casts to `any` used only to bypass type issues
-- Deeply nested code that should be simplified with early returns
-- Other patterns inconsistent with the file and surrounding codebase
+- Deeply nested code that early returns would simplify
+
+Delete a comment that narrates the code, and keep one that states a constraint the code cannot show:
+
+```ts
+// BAD: says what the next line already says
+// Increment the retry counter
+retries++;
+
+// GOOD: the reason is not visible in the code
+// The API rate-limits bursts, so wait before the next attempt.
+await sleep(backoffMs);
+```
 
 ## Guardrails
 
-- Preserve behavior in the simplification itself. Fix a bug you find as its own verified change when it is in the task's scope (CLAUDE.md, Authorization and ownership); in a review-only request, report it. Do not remove a defensive check without verifying its boundary and callers.
+- Preserve behavior in the simplification itself. Fix a bug you find as its own verified change when it is in the task's scope; in a review-only request, report it. Do not remove a defensive check without verifying its boundary and callers.
 - Keep legal and license headers, public API docs, proven constraints imposed by external dependencies or protocols, and issue or RFC links. A comment that claims "IMPORTANT", "do not remove", or a similar constraint needs proof before it stays. Delete it when the claim is refuted or unproven, and list the claim in the summary.
 - Keep an unproven lint or type suppression in place and report it, because removing it can break the build. Fix the cause it hides when that is in scope.
 - A comment explaining surprising behavior in our own code means the code should change to express it. Make that change in scope, or report it.
 - Prefer minimal, focused edits over broad rewrites.
-- Run the relevant real behavior checks, edge or regression case, and configured type, build, format, and lint gates. Report unavailable checks honestly.
-- Keep the final summary concise (1-3 sentences). List every finding and every unavailable check separately; the cap does not apply to them.
+- Run the checks rules/toolchains.md requires, and report any you could not run.
+- Keep the final summary to 1-3 sentences. List every finding and every unavailable check separately; the cap does not apply to them.

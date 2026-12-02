@@ -5,24 +5,20 @@ description: "Keep a reviewable decision trail for long-running or unattended wo
 
 # Show me your work
 
-Keep one canonical log.
-
-The main coordinator selects the executor using [execution guidance](${CLAUDE_SKILL_DIR}/../../references/execution.md). This log records decisions and accepted evidence, not a duplicate worker scheduler. Assigned reviewers audit the given run without rerouting or launching another audit procedure.
+Keep one canonical log, a single TSV file with one row per decision. Cells stay single-line. Evidence is a pointer, not prose.
 
 ## The format
-
-A single TSV file, one row per decision. Cells stay single-line. Evidence is a pointer, not prose.
 
 Copy `references/decision-log-template.tsv` (the header row) to start a clean log. Columns:
 
 - **ts.** ISO8601 timestamp.
 - **phase.** The phase or workstream.
 - **decision.** What was chosen or done, one line.
-- **why.** The reason in plain words. If a principle drove it, say it plainly, not as a jargon tag.
-- **evidence.** A link or path that proves it: commit SHA, PR number, `file:line`, or an artifact, trace, or screenshot path. Never a paragraph.
-- **result.** The outcome or predicate state: `tests green`, `reverted`, `pixel-diff 0`, `INCONCLUSIVE`, `open`.
+- **why.** The reason in plain words. Name a principle that drove it plainly, not as a jargon tag.
+- **evidence.** A link or path that proves it, such as a commit SHA, PR number, `file:line`, or an artifact, trace, or screenshot path. Never a paragraph.
+- **result.** The outcome or predicate state, such as `tests green`, `reverted`, `pixel-diff 0`, `INCONCLUSIVE`, or `open`.
 
-An example, plain-spoken so a reviewer reads it at a glance.
+Write rows the way you'd tell a teammate what you did, in plain words a reviewer reads at a glance. The **edit-prose** skill applies to log text too.
 
 ```
 ts	phase	decision	why	evidence	result
@@ -34,50 +30,46 @@ ts	phase	decision	why	evidence	result
 
 ## Logging a row
 
-Write each entry the way you'd tell a teammate what you did. Plain words, concrete actions, no AI speak or abstract jargon (the **edit-prose** skill applies to log text too).
+Every writer uses the helper, which stamps `ts` and serializes appends. Resolve `${CLAUDE_SKILL_DIR}/../../tools/workflow/decision-log.ts` to an absolute path and run `bun <absolute-script> <logfile> <phase> <decision> <why> <evidence> <result>`. If its file guard remains after an interruption, confirm no writer still uses that log before proposing removal of the exact guard directory it reports. A busy guard is not permission to bypass the helper.
 
-Resolve `${CLAUDE_SKILL_DIR}/../../tools/workflow/decision-log.ts` and use `bun <absolute-script> <logfile> <phase> <decision> <why> <evidence> <result>`. It stamps `ts`, serializes header creation and appends, strips stray tabs/newlines, and prefixes any cell starting with `=`, `+`, `-`, or `@` with a single quote. Use the helper for every writer. If its short file guard remains after an interruption, confirm no writers still use that log before proposing removal of the exact reported guard directory; a busy guard is not permission to bypass serialization.
+Log decision points and checkpoints, not every action: a fork chosen, a unit completed with its verification result, a pivot or revert with its trigger, a blocker surfaced, a gate fixed. Loop runs get one row per iteration. Skip the trivial and self-evident.
 
-Log decision points and checkpoints, not every action: a fork chosen, a unit completed with its verification result, a pivot or revert with its trigger, a blocker surfaced, a gate fixed. For loop runs, one row per iteration. Skip the trivial and self-evident.
-
-A run is one agent conversation, including its later turns and any summary of it. A pickup, a replacement agent, or a new chat starts a new run. When a run adds to a log that already has rows, its first row has phase `start`, and so does its first row after another run's `start` row. So a run that comes back to a log in a later turn first reads the log's last rows to see whether another run wrote since. A `start` row names the `ts` range of the rows before it that this run did not write, and its evidence names this run, such as its agent id. Use phase `start` for nothing else.
+A run is one agent conversation, including its later turns. A pickup, a replacement agent, or a new chat starts a new run. Before a run's first row in a log that already has rows, and again whenever another run's `start` row appeared after your last row, write a row with phase `start`. Read the log's last rows first to check. The `start` row names the `ts` range of the earlier rows this run did not write, and its evidence names this run, such as its agent id. Use phase `start` for nothing else.
 
 ## Where it lives
 
-By default the log is a working artifact, not committed. Keep it at `decisions.tsv` in the work dir, or `.audit/<task-slug>.tsv` when several efforts run at once, and leave it out of git: when it sits inside a repository's working tree, add its path relative to the worktree root, with a leading `/`, to the file `git rev-parse --git-path info/exclude` names (one file shared by every worktree of the repository), so no commit, including a commit-agent run or a pause checkpoint, picks it up. When the condition below calls for committing it, keep that line and have the commit-agent stage the log with `git add -f -- <path>`.
+By default the log is a working artifact. Keep it at `decisions.tsv` in the work dir, or `.audit/<task-slug>.tsv` when several efforts run at once. Inside a repository, add its path relative to the worktree root, with a leading `/`, to the file `git rev-parse --git-path info/exclude` prints. That file is shared by every worktree, and the entry keeps any commit, including a commit-agent run or a pause checkpoint, from picking up the log.
 
-Commit it only when the work is ambitious enough that a reviewer needs the trail to trust the result.
+Commit the log only when the work is ambitious enough that a reviewer needs the trail to trust the result. Keep the exclude line, and have the commit-agent stage the log with `git add -f -- <path>`.
 
 ## Rules
 
-- Append-only. A wrong call gets a new row that supersedes it. Never edit or delete history.
+- Append-only. A wrong call gets a new row that supersedes it. Never edit or delete a row.
 - Prefer evidence produced by committed scripts over hand-made one-offs ([Encode Lessons in Structure](${CLAUDE_SKILL_DIR}/../../references/principles/encode-lessons-in-structure.md)).
 
 ## Audit the log against the transcript
 
-At the end of the run, before handing back, check that the log told the truth. Use the current task's conversation and captured tool evidence. If a stored transcript is needed, resolve this session's transcript under the active profile's `projects/` directory from the session id and workspace metadata, then read only the segments relevant to this task and run. This verifies current work; it does not authorize searching historical sessions or unrelated transcript segments. If the transcript is unavailable, disclose that and audit against the active session and captured tool output. Walk only this run's rows against what actually happened. Each stretch begins at this run's `start` row, or the first row if this run created the log, and ends immediately before another run's next `start` row:
+At the end of the run, before handing back, check that the log told the truth. Use the current conversation and captured tool output, or this session's stored transcript when needed. If the transcript is unavailable, say so and audit against the active session.
 
-- Check that every row maps to a real decision or action.
-- Check that each row's evidence resolves and shows what the row claims.
+Walk only this run's rows. Each stretch starts at this run's `start` row, or the first row if this run created the log, and ends just before another run's next `start` row.
+
+- Every row maps to a real decision or action.
+- Each row's evidence resolves and shows what the row claims.
 - A fork, pivot, or abandoned approach that shaped the work but isn't logged is a gap. Add it.
 
-Correct the log, not the story. The audit never edits or removes a row, even an invented one. When a row records neither a real decision nor a real action, or its claim or evidence is wrong, add a row that supersedes it with what actually happened and a pointer that resolves. This audit does not check rows outside this run's stretches. If this run's own work shows one of them is wrong, supersede it like any wrong call.
+Fix a wrong or invented row, or a bad pointer, with a superseding row that records what actually happened. If this run's work shows that another run's row is wrong, supersede it the same way.
 
 ## Independent review of the trail
 
-Before handing back, assign a fresh-context read-only reviewer through the selected executor, with resolved evidence paths and the same task/run boundary. Self-review is not a substitute. The reviewer reads the audit trail and the current run's tool calls and results, the artifact this audit checks, without the implementer's reasoning text, then flags what the user should pay attention to. Keep unrelated history outside the assignment. This is a scan for unsupported or risky work, not a redo of the implementation. A missing review remains open rather than "No flags."
+Before handing back, assign a fresh-context read-only reviewer with resolved evidence paths and the same run boundary. Self-review is not a substitute. The reviewer reads the trail and this run's tool calls and results, then flags what the user should pay attention to. It scans for unsupported or risky work and does not redo the implementation.
 
 - Decisions logged with weak or absent evidence.
 - Verification steps skipped or claimed without proof in the transcript.
 - Choices that look risky in hindsight (premature, scope-creeping, papering over a symptom).
 - Gaps the user would otherwise miss on a casual skim.
 
-Every reply for a run that produced a trail ends with an "Attention" section. Identify the independent reviewer and its scope, then list each flag pointing to specific rows or moments. "No flags" is a valid value. Do not claim a different model family when the reviewer inherited the same model.
+Every reply for a run that produced a trail ends with an "Attention" section. Identify the independent reviewer and its scope, then list each flag pointing to specific rows or moments. "No flags" is a valid value, but a missing review stays open rather than "No flags". Do not claim a different model family when the reviewer inherited the same model.
 
 ## Reviewing the trail
 
-Read top to bottom, follow the evidence pointers, spot-check. GitHub renders a committed TSV as a table. `column -s$'\t' -t decisions.tsv` renders it in a terminal.
-
-## Composing this skill
-
-Other skills route their audit trail here instead of inventing one. Reference it by name and let it own the format. Don't restate the columns.
+Read top to bottom, follow the evidence pointers, and spot-check. GitHub renders a committed TSV as a table. `column -s$'\t' -t decisions.tsv` renders it in a terminal.
