@@ -1,6 +1,6 @@
 # Installs and environment changes per OS
 
-Exact commands for the install, PATH, and git rules in rules/toolchains.md, which still apply.
+Exact commands for the install, PATH, and git rules in rules/toolchains.md.
 
 ## Package installs
 
@@ -19,4 +19,4 @@ When `id -u` prints 0, as in many containers, run these commands without `sudo -
 
 ## Git without prompts
 
-Unless `GIT_SSH` is set while neither `GIT_SSH_COMMAND` nor `core.sshCommand` is (git prefers both over `GIT_SSH`), also set `GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-$(git -C <repo> config --get core.sshCommand || echo ssh)} -o BatchMode=yes"`, with `<repo>` the repository the command acts on, which keeps a configured SSH command and key. For a clone, whose `include` and `includeIf` rules can depend on its URL and destination, take that fallback from the destination, a path that does not exist yet or is an empty directory: run `git init -q <dest>`, detach its `HEAD` with `printf '%040d\n' 0 > <dest>/.git/HEAD` so an `onbranch` rule, which a clone never matches, does not match either, and run `git -C <dest> remote add origin <url>`; use `$(git -C <dest> config --get core.sshCommand || echo ssh)`, then remove `<dest>/.git` and clone into the now-empty `<dest>`.
+Git commands that may need credentials run with `GIT_TERMINAL_PROMPT=0 GIT_ASKPASS= SSH_ASKPASS= GCM_INTERACTIVE=false`. Unless `GIT_SSH` is set while neither `GIT_SSH_COMMAND` nor `core.sshCommand` is (git prefers both over `GIT_SSH`), also set `GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-$(git -C <repo> config --get core.sshCommand || echo ssh)} -o BatchMode=yes"`, with `<repo>` the repository the command acts on, which keeps a configured SSH command and key. For a clone, whose `include` and `includeIf` rules can depend on its URL and destination, take that fallback from the destination, a path that does not exist yet or is an empty directory: run `git init -q <dest>`, detach its `HEAD` with `printf '%040d\n' 0 > <dest>/.git/HEAD` so an `onbranch` rule, which a clone never matches, does not match either, and run `git -C <dest> remote add origin <url>`; use `$(git -C <dest> config --get core.sshCommand || echo ssh)`, then remove `<dest>/.git` and clone into the now-empty `<dest>`.

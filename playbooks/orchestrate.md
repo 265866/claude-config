@@ -1,6 +1,6 @@
 ### Orchestrate
 
-Own a standing program through briefs, cross-run project facts, verification receipts, and a completion predicate. Use this for work that outlives one agent session. A single task belongs in autonomous-run; one ambitious run needing a bespoke procedure belongs in [Figure it out](figure-it-out.md); a planning-only request belongs in multi-phase-plan. Choose execution using [the execution reference](../references/execution.md).
+Own a standing program through briefs, cross-run project facts, verification receipts, and a completion predicate. Use this for work that outlives one agent session, a stack the user lands, or a queue of independent changes. A single task belongs in autonomous-run; one ambitious run needing a bespoke procedure belongs in [Figure it out](figure-it-out.md); a planning-only request belongs in multi-phase-plan. Choose execution using [the execution reference](../references/execution.md).
 
 #### Roles and placement
 
@@ -80,4 +80,4 @@ Never reaches the user: retries within budget, CI flake triage, review-thread tr
 
 A mid-run discovery that CLAUDE.md (Authorization and ownership) puts in scope, a proven defect in the program's deliverable or one that blocks or degrades its goal, becomes a unit. Anything else parks as a follow-up in `overview.md` rather than widening a current unit; at this fan-out a small scope leak multiplies into changes nobody asked for.
 
-**Reply.** Predicate and counts from state, verified progress since the last report, current heads and verdicts, failed or abandoned work, concrete approval gates, and artifact paths. Do not repeat unchanged status tables.
+**Reply.** Predicate and counts from state, verified progress since the last report, current heads and verdicts, failed or abandoned work, withdrawn units and their files, any half-done operation left in place, any auto-merge disabled, still armed, or queued on withdrawn work, concrete approval gates, and artifact paths. Do not repeat unchanged status tables.

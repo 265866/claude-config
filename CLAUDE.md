@@ -138,7 +138,7 @@ When the main conversation follows a playbook for multi-step work, open its task
 | Sustained task with an explicit exit condition | playbooks/autonomous-run.md |
 | Large, cross-cutting, or unmatched task, work a human reviews after stepping away, or "figure it out" with a working result | playbooks/figure-it-out.md |
 | Standing project-scale program | playbooks/orchestrate.md |
-| Explicit pause or clean handoff | playbooks/pause-safely.md |
+| Explicit pause or clean handoff, or resuming named earlier work | playbooks/pause-safely.md |
 | Multi-phase or multi-PR planning | playbooks/multi-phase-plan.md |
 | Requested worktree/simulator cleanup | playbooks/worktree-cleanup.md |
 | Explicitly requested PR creation | playbooks/opening-a-pr.md |
