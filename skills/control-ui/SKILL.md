@@ -5,28 +5,19 @@ description: Build or adapt a local browser/CDP harness to drive and inspect a w
 
 # Control UI
 
-Use local browser automation to verify UI behavior with evidence. First reuse the repo's own Playwright, browser, or Electron harness if it exists; otherwise use an available MCP browser tool that runs its own browser, or a local harness around the app's dev server or Chromium debug port. Do not attach to the agent Chrome that the agent-chrome skill runs from its `agent-chrome` profile; it holds the user's sign-ins. Discover the actual tool inventory; no built-in browser API is assumed. When a host app's browser-preview tool is off or missing, do not retry it; fall back to the repo's harness or the Generic Web Harness below. Never point automation at the user's own browser profiles. A site that needs the user's own sign-in or blocks plain fetching goes to agent-chrome.
-
-## What It Is Used For
-
-- Reproducing UI bugs that depend on real browser focus, keyboard input, scrolling, resizing, or rendering.
-- Verifying visual or accessibility changes with screenshots and snapshots.
-- Checking local web, IDE, or Electron behavior before shipping.
-- Capturing console logs, network logs, CPU profiles, traces, or heap snapshots.
-- Creating before/after evidence for the bundled verification and shipping workflows.
+Verify UI behavior with evidence from a real browser. Reuse the repo's own Playwright, browser, or Electron harness first. Otherwise use an available MCP browser tool that runs its own browser, or a local harness around the app's dev server or Chromium debug port. When a host app's browser-preview tool is off or missing, do not retry it. Use the repo's harness or the web harness below instead. Never point automation at the user's own browser profiles or at the agent Chrome's `agent-chrome` profile, which holds the user's sign-ins.
 
 ## Local verification
 
-1. Start the app locally using the repo's documented dev command.
-2. Discover existing local harnesses: Playwright tests, Cypress specs, Storybook, browser scripts, Electron launch scripts, or snapshot tools.
-3. For a web app, connect to the local URL with the existing browser tooling.
-4. For Electron/Chromium, enable a remote debugging port when supported.
-5. Select the correct page by stable app markers, not by tab order alone.
-6. Prefer accessibility roles, labels, and stable `data-*` selectors over coordinates.
+1. Start the app with the repo's documented dev command.
+2. Look for existing harnesses: Playwright tests, Cypress specs, Storybook, browser scripts, Electron launch scripts, or snapshot tools.
+3. For a web app, connect to the local URL. For Electron or Chromium, enable a remote debugging port when supported.
+4. Select the page by stable app markers, not by tab order.
+5. Prefer accessibility roles, labels, and stable `data-*` selectors over coordinates.
 
-## Generic Web Harness
+## Web harness
 
-Use the repo's installed browser tooling when possible. If the repo already has Playwright, a minimal one-off probe looks like:
+If the repo already has Playwright, a one-off probe looks like this:
 
 ```javascript
 import { chromium } from "playwright";
@@ -39,9 +30,11 @@ await page.screenshot({ path: "<absolute-evidence-dir>/ui-harness-after.png", fu
 await browser.close();
 ```
 
-Prefer existing dev dependencies or external browser tools already available in the environment. Add Playwright as a project dependency only when the project should keep the probe, and report it. Otherwise use a throwaway `playwright-core` install in a temporary directory outside the project; run the script from that directory and change the examples' import to `playwright-core`. Pass `channel: "chrome"` or `channel: "msedge"` to `chromium.launch` to use an installed browser with a temporary profile instead of downloading one; fall back to `executablePath` when the channel is not found. With no installed Chrome or Edge, set `PLAYWRIGHT_BROWSERS_PATH` to that temporary directory and install Chromium there. Install system libraries only when the browser cannot start without them. Playwright's dependency install is Debian/Ubuntu only. Follow the Debian and Ubuntu steps in rules/toolchains.md with `--no-install-recommends`, as Playwright does. Run `sudo -n apt-get update` first, because the dry run below fails on empty package lists. From the throwaway install's directory, run `bunx playwright-core install-deps --dry-run chromium`. It exits 1 both when packages are missing and when apt fails, so take the packages only from its `Missing system dependencies (N):` list. Preview them with `apt-get install -s --no-install-recommends <packages>`, and install with `sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold <packages> </dev/null`. When `id -u` prints 0, drop `sudo -n` from these commands. Report the list. Ask first when the preview upgrades or removes other packages. Other Linux distributions use their own package manager. Never run it on Windows or macOS.
+Add Playwright as a project dependency only when the project should keep the probe. Otherwise install `playwright-core` in a temporary directory outside the project, run the script from there, and change the import to `playwright-core`. Pass `channel: "chrome"` or `channel: "msedge"` to `chromium.launch` to use an installed browser with a temporary profile, and fall back to `executablePath` when the channel is not found. With no installed Chrome or Edge, set `PLAYWRIGHT_BROWSERS_PATH` to the temporary directory and install Chromium there.
 
-## Generic CDP Harness
+Install system libraries only when the browser cannot start without them. Playwright's dependency install is Debian and Ubuntu only. Other Linux distributions use their own package manager. Never run it on Windows or macOS. Run `sudo -n apt-get update` first, because the dry run fails on empty package lists. Then, from the throwaway install's directory, run `bunx playwright-core install-deps --dry-run chromium`. It exits 1 both when packages are missing and when apt fails, so take packages only from its `Missing system dependencies (N):` list. Preview and install them with the Debian and Ubuntu steps in [references/installs.md](${CLAUDE_SKILL_DIR}/../../references/installs.md#package-installs), adding `--no-install-recommends` to both commands as Playwright does.
+
+## CDP harness
 
 For Electron or a Chromium app launched with `--remote-debugging-port=<port>`, connect over CDP:
 
@@ -70,42 +63,22 @@ await page.screenshot({ path: "<absolute-evidence-dir>/ui-harness-cdp.png", full
 await browser.close();
 ```
 
-Replace `<app-root-selector>` with a stable marker from the current repo, such as a root app node, landmark, or product-specific `data-*` attribute.
+Replace `<app-root-selector>` with a stable marker from the current repo, such as a root app node, landmark, or product-specific `data-*` attribute. When several windows share the port, add a negative marker if needed to exclude the wrong surface.
 
-## Interaction Loop
+Use raw CDP only when Playwright's APIs fall short, such as for CPU profiles, traces, heap snapshots with forced GC, or network throttling. Profiles explain where time goes. Take a reported number from untraced runs, and vet it with the **benchmark-checklist** skill.
 
-1. Capture a page snapshot or screenshot before acting.
-2. Choose a target from the latest page structure.
-3. Perform exactly one structural action: click, type, keypress, drag, scroll, navigate, or resize.
-4. Capture a fresh snapshot/screenshot.
-5. Verify the expected state change.
-6. Save before/after artifacts when visual correctness matters, when the fix needs failing-before evidence, or when the user asked for proof. Capture the before state before you change anything. In a privacy-sensitive workspace, ask before storing them (see Guardrails).
+## Interaction loop
 
-## CDP Capabilities
-
-Use raw CDP only when higher-level browser APIs are insufficient:
-
-- Performance: CPU profiles, traces, paint flashing, FPS meter, layout shift inspection. Profiles explain where time goes. Take a reported number from untraced runs, and vet it with the **benchmark-checklist** skill.
-- Memory: heap snapshots and forced GC for leak investigations.
-- Network: request blocking, throttling, cache disablement, request/response logs.
-- Rendering: viewport changes, color scheme emulation, reduced motion, accessibility checks.
-- Debugging: console streaming, exception capture, DOM snapshots.
-
-## Page Selection
-
-When multiple app windows/tabs share a debug port:
-
-- Prefer a positive marker for the surface under test, such as an app root selector.
-- Use a negative marker to avoid the wrong surface when necessary.
-- If no page matches, list available page titles and URLs instead of guessing.
+1. Capture a snapshot or screenshot before acting.
+2. Choose a target from the latest page structure. Do not reuse element references from before a navigation or structural change.
+3. Perform exactly one action: click, type, keypress, drag, scroll, navigate, or resize. Click by coordinates only right after a fresh screenshot.
+4. Capture a fresh snapshot or screenshot and verify the expected state change.
+5. Save before/after artifacts when visual correctness matters, when the fix needs failing-before evidence, or when the user asked for proof. Capture the before state before you change anything. In a privacy-sensitive workspace, store no screenshots or heap snapshots unless the user explicitly agrees.
 
 ## Guardrails
 
-- Do not rely on stale element references after navigation or structural changes.
-- Avoid coordinate clicks unless a fresh screenshot was captured immediately before the click.
 - Keep test data local and disposable.
-- Do not store screenshots or heap snapshots from privacy-sensitive workspaces unless the user explicitly agrees.
-- Do not hard-code selectors, ports, or script paths from another repository. Discover the current repo's local app markers.
-- Bound every wait by an observable ready condition and a timeout. Supervise every background server or probe with an output/completion check.
-- Clean up only dev servers, debug sessions, and temp profiles this run created. Keep evidence at its named path and confirm it survives teardown.
-- External navigation or interaction must stay within the task. Report reversible private SaaS/API operations. The ask-first actions in CLAUDE.md (Authorization and ownership) need approval first.
+- Discover the current repo's selectors, ports, and script paths. Do not copy them from another repository.
+- Bound every wait by an observable ready condition and a timeout. Supervise every background server or probe with an output or completion check.
+- Clean up only the dev servers, debug sessions, and temporary profiles this run created. Keep evidence at its named path and confirm it survives teardown.
+- Keep external navigation and interaction within the task.
