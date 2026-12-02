@@ -1,6 +1,6 @@
 ---
 name: marketplace-listing
-description: "Drafts Facebook Marketplace listings: identifies the item, prices it against retail and sold comps, and writes the title and description in Colton's format. Use when the user wants to sell or list something, hands over a UPC, model number, or product photo, asks what an item is worth, or asks for bulk pricing tiers. Drafts only; the user posts it."
+description: "Drafts Facebook Marketplace listings: identifies the item, prices it against retail and sold comps, and writes the title and description. Use when the user wants to sell or list something, hands over a UPC, model number, or product photo, asks what an item is worth, or asks for bulk pricing tiers. Drafts only."
 ---
 
 # Marketplace listing

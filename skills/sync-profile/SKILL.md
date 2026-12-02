@@ -1,6 +1,6 @@
 ---
 name: sync-profile
-description: Use when Colton says "sync profile" or asks to sync his Claude profile across his machines. Commits this profile's changes on main, pushes them, fast-forwards the profile on his other machines, and checks that every machine matches.
+description: Use when Colton says "sync profile" or asks to sync his Claude profile across his machines. Commits and pushes the profile on main, fast-forwards his other machines, and checks they match.
 ---
 
 # Sync profile

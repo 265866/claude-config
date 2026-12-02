@@ -1,6 +1,6 @@
 ---
 name: listing-photos
-description: "Prepares item photos for a Facebook Marketplace listing: straightens tilt and keystone, brightens shadows, converts to sRGB, strips metadata, blurs plates and addresses, picks the cover and order, and flags missing shots, without generating pixels. Use when the user hands over item photos (chat attachments or a folder) to fix, straighten, brighten, clean up, or get ready for a listing. Companion to marketplace-listing."
+description: "Prepares item photos for a Facebook Marketplace listing: straightens, brightens, strips metadata, blurs plates and addresses, and picks the cover and order, without generating pixels. Use when the user hands over item photos (chat attachments or a folder) to fix, straighten, brighten, clean up, or get ready for a listing. Companion to marketplace-listing."
 ---
 
 # Listing photos

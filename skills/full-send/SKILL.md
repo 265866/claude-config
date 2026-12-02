@@ -1,6 +1,6 @@
 ---
 name: full-send
-description: Use when Colton gives "full send" or "full stop" as the instruction for a task, not as emphasis or a request to halt. Takes the work from its current state through proof, review, a PR, and babysitting while he is not watching. Full send then lands, deploys, and cleans up; full stop stops at merge-ready PRs and never merges.
+description: Use when Colton gives "full send" or "full stop" as a task's instruction, not as emphasis or a request to halt. Drives the work through proof, review, a PR, and babysitting. Full send also lands, deploys, and cleans up; full stop stops at merge-ready PRs.
 ---
 
 # Full send

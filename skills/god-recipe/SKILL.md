@@ -1,6 +1,6 @@
 ---
 name: god-recipe
-description: "Build a \"god recipe\" for a dish: find the web's highest-rated, best-tested recipes, compare them side by side, and synthesize one best version, with strict ratio handling for baking and other structure-critical foods. Use when the user asks for the best recipe for a dish, how to make something exceptionally well, or what to make with ingredients they have."
+description: "Build a \"god recipe\": compare the web's highest-rated, best-tested recipes for a dish and synthesize one best version, with strict ratios for baking. Use when the user asks for the best recipe for a dish, how to make something exceptionally well, or what to make with ingredients they have."
 ---
 
 # God recipe
