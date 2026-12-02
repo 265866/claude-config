@@ -18,6 +18,9 @@ Review the scoped diff against the actual base branch. Remove unnecessary code a
 ## Guardrails
 
 - Preserve behavior in the simplification itself. Fix a bug you find as its own verified change when it is in the task's scope (CLAUDE.md, Authorization and ownership); in a review-only request, report it. Do not remove a defensive check without verifying its boundary and callers.
+- Keep legal and license headers, public API docs, proven constraints imposed by external dependencies or protocols, and issue or RFC links. A comment that claims "IMPORTANT", "do not remove", or a similar constraint needs proof before it stays. Delete it when the claim is refuted or unproven, and list the claim in the summary.
+- Keep an unproven lint or type suppression in place and report it, because removing it can break the build. Fix the cause it hides when that is in scope.
+- A comment explaining surprising behavior in our own code means the code should change to express it. Make that change in scope, or report it.
 - Prefer minimal, focused edits over broad rewrites.
 - Run the relevant real behavior checks, edge or regression case, and configured type, build, format, and lint gates. Report unavailable checks honestly.
 - Keep the final summary concise (1-3 sentences). List every finding and every unavailable check separately; the cap does not apply to them.

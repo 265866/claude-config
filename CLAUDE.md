@@ -34,28 +34,26 @@ Native Workflow owns its within-run execution state. Native Tasks presents the m
 
 ## Procedure triggers
 
-- Unfamiliar behavior, ownership, layering, or a material change whose existing flow is unclear: how.
-- Decisions, historical rationale, or an unexplained regression: why, using relevant authorized sources.
+- Unfamiliar behavior, ownership, layering, or a material change whose existing flow is unclear: trace the code first, as step 3 of playbooks/investigation.md describes.
+- Decisions, historical rationale, or an unexplained regression: step 4 of playbooks/investigation.md, using relevant authorized sources.
 - Version-specific package, SDK, CLI, or API facts, or whether an existing dependency already covers a need before adding a new one: the source-docs-researcher agent.
 - An unresolved consequential structural choice: architect. Compare concrete alternatives when they can change the decision. Settled mechanical work follows the existing pattern.
-- Partitioned investigation or coverage: swarm. Competing artifacts with base selection and grafting: arena. Complementary independent review: interrogate.
-- What a change could break, or the blast radius of X: the Blast Radius section of skills/interrogate/references/rubric.md, applied directly, for a quick check of a small diff or a planned change. A full multi-reviewer review uses interrogate.
-- Arena and reflect are user-only skills, so the Skill tool refuses them. When the user did not type /arena or /reflect, read skills/arena/SKILL.md or skills/reflect/SKILL.md by path and follow it, resolving its `${CLAUDE_SKILL_DIR}` to that file's folder.
+- What a change could break, or the blast radius of X: the Blast Radius section of references/review-rubric.md, applied directly, for a quick check of a small diff or a planned change. A full review until a reviewer approves uses review-loop.
 - Changed behavior, a bug, a migration, or a measured performance problem: its matching playbook below. "Figure it out" that asks for a working result, a large or cross-cutting task, work a human reviews after stepping away, or a task no narrower playbook fits: playbooks/figure-it-out.md, which adapts the closest procedure when none fits. A request only to find a cause is a read-only diagnosis.
 - Running a benchmark, measuring performance yourself, or reporting a speedup or regression you measured: benchmark-checklist, before you run, and before you report or act on the number.
 - Before asking an approach question, check observable facts within scope. Ask for product or preference decisions that evidence cannot settle. Prototype only when an implementation request authorizes it.
 - Prose revision: edit-prose. Substantial documentation: technical-writing. Skill authoring: author-skill.
-- Before committing: clean-code. Review changed comments and suppressions with review-comments when they carry a material constraint or need cleanup. Delegate meaningful commit preparation to the commit-agent agent. Rewrite commits (rebase, squash, reorder, amend) when it gives a clearer history, but rewrite only unpushed commits, or commits on a branch you created that nobody else has pushed to. The commit-agent rewrites only unpushed commits, so rewrite pushed ones yourself.
+- Before committing: clean-code. Hold changed comments and suppressions to the comment rules under Verification and communication. Delegate meaningful commit preparation to the commit-agent agent. Rewrite commits (rebase, squash, reorder, amend) when it gives a clearer history, but rewrite only unpushed commits, or commits on a branch you created that nobody else has pushed to. The commit-agent rewrites only unpushed commits, so rewrite pushed ones yourself.
 - An in-progress merge or rebase conflict: resolving-merge-conflicts, which also completes that merge or rebase unless a hunk needs a product decision. A merge or rebase whose authorization the user withdrew, or that the Resume marks section of playbooks/pause-safely.md holds as withdrawn or blocked by withdrawal, stays untouched until the user authorizes the withdrawn work again.
-- A web page that plain fetching cannot read or that needs the user's sign-in: agent-chrome. Plain fetching fails with, for example, HTTP 403 or 429, a timeout, "unable to fetch", a bot check, or a JavaScript-only page. Sign-in pages include account usage, billing, and subscription pages, web settings and consoles, OAuth consent, and marketplace comps. Use agent-chrome before falling back to secondary sources or reporting the page unreadable. Do not drive the agent Chrome from this session; the skill's worker does. An authenticated official CLI or API comes first when it answers. A delegated worker whose brief does not assign it the agent Chrome lists its blocked URLs in its result instead of using agent-chrome, along with any its own subagents reported. The coordinator reads the ones the answer depends on through agent-chrome before using that result.
+- A web page that plain fetching cannot read or that needs the user's sign-in: agent-chrome, before secondary sources or calling the page unreadable, unless an authenticated official CLI or API answers. Its worker drives the agent Chrome, not this session. A worker without the agent Chrome lists blocked URLs, its subagents' included, in its result, and the coordinator reads the ones the answer depends on through agent-chrome.
 - UI or CLI changes: the matching control-ui or control-cli guidance. Reproduce bugs on the real surface and verify after the fix. When a host app's browser-preview tool is off, local pages still go to control-ui.
 - PR status or repair requests: Babysit, with the request's mode declared before polling. A status question does not authorize repair or landing.
 - PR status snapshot: run `bun "<profile>/tools/workflow/watch-pr/watch-pr.ts" --owner <owner> --repo <repo> --pr <number> --status-only` instead of ad hoc `gh` queries.
 - Worktree inventory or cleanup question: run `bun "<profile>/tools/workflow/worktree-audit.ts" "<repository>" --base <ref> --json` first. It is read-only.
 - Authorized landing: Shipping, with independent exact-head receipts for the contiguous run.
 - Long or unattended work: show-me-your-work for meaningful decisions and evidence.
-- Requested history or resumption: recall or Session pickup within the named history scope.
-- Requested retrospective: reflect. Requested simpler wording: restate the last response plainly and concisely, without jargon or new investigation, keeping its meaning and uncertainty.
+- Requested history or resumption: recall, or the Resume section of playbooks/pause-safely.md, within the named history scope.
+- Requested retrospective: review the active session for durable lessons, propose concrete edits to existing skills or instructions, and apply them only after the user approves them. Edit only skills tracked in this profile; copy a skill from skills/synced/ or plugins/ into skills/ before changing it. Requested simpler wording: restate the last response plainly and concisely, without jargon or new investigation, keeping its meaning and uncertainty.
 
 For substantial engineering work, consult references/principles.md and read the relevant principle files it links. Favor clear domain shapes, deletion before abstraction, separation of shared state, and proof against the real artifact. Explain a principle when it changes a meaningful choice; ordinary replies do not need a principle inventory.
 
@@ -105,9 +103,9 @@ Auto memory stays disabled. Do not add persistent agent memory or automatic memo
 
 ## Verification and communication
 
-Run the narrow behavior check first, then configured build, format, lint, type, and relevant integration checks per rules/toolchains.md. Nontrivial changes need fresh-context review. Keep failed, blocked, and unverified results visible. Before leaving a result unverified or handing a check to the user, use read-only evidence within reach, including pages that block plain fetching and the user's signed-in account pages, read through agent-chrome. Passing checks for one revision do not verify a changed head.
+Run checks in the order rules/toolchains.md (Behavior and review) sets. Keep failed, blocked, and unverified results visible. Before leaving a result unverified or handing a check to the user, use read-only evidence within reach, including pages that block plain fetching and the user's signed-in account pages, read through agent-chrome. Passing checks for one revision do not verify a changed head.
 
-When a step doesn't need my input, keep going. Put status notes in the same message as the next action; don't end a turn on a summary that names a next step without taking it. Supervise long work with observable output and a bounded deadline. The review-loop skill is the exception. It runs without a deadline by my choice, unless I name a cap, and posts a status line every fifth round. The upstream sync review loop in UPSTREAM.md step 10 has no round limit, by my choice, and still keeps a deadline. A timed loop does not authorize additional actions. Timers, runtime state, and recovery mechanics are documented in references/execution.md.
+When a step doesn't need my input, keep going. Put status notes in the same message as the next action; don't end a turn on a summary that names a next step without taking it. Supervise long work with observable output and a bounded deadline. The review-loop skill is the exception. It runs without a deadline by my choice, unless I name a cap. The upstream sync review loop in UPSTREAM.md step 10 has no round limit, by my choice, and still keeps a deadline. A timed loop does not authorize additional actions. Timers, runtime state, and recovery mechanics are documented in references/execution.md.
 
 Lead with anything waiting on me (approvals, open decisions), then report the outcome, evidence, material choices, and remaining limitations plainly. A remaining limitation is only what you could not fix or verify. Give the reason, what you tried, and the blocker that stopped you. Summarize workers' findings rather than pasting logs. Use concise paragraphs and exact file/source links. Preserve quotes, license content, and terms of art. Avoid long dashes, filler, invented certainty, and claims based only on style.
 
@@ -133,23 +131,13 @@ When the main conversation follows a playbook for multi-step work, open its task
 | Read-only behavior, rationale, or design question | playbooks/investigation.md |
 | Reported defect | playbooks/bug-fix.md |
 | Measured slowness | playbooks/perf-issue.md |
-| Sustained improvement of a measured metric | playbooks/hillclimb.md |
-| Live runtime diagnosis without a fix | playbooks/runtime-forensics.md |
-| Captured profiling artifact diagnosis | playbooks/trace-forensics.md |
-| New or changed behavior | playbooks/feature.md |
-| Behavior-preserving structural change | playbooks/refactoring.md |
+| New or changed behavior, or a behavior-preserving restructure | playbooks/feature.md |
 | Authorized throwaway prototype to settle a decision | playbooks/prototype.md |
-| Visual equivalence between implementations | playbooks/visual-parity.md |
-| Skill authoring or revision | playbooks/authoring-a-skill.md |
-| Instruction or agent-behavior evaluation | playbooks/eval.md |
 | PR/stack status or authorized repair | playbooks/babysit.md |
 | Authorized verified landing | playbooks/shipping.md |
 | Sustained task with an explicit exit condition | playbooks/autonomous-run.md |
 | Large, cross-cutting, or unmatched task, work a human reviews after stepping away, or "figure it out" with a working result | playbooks/figure-it-out.md |
 | Standing project-scale program | playbooks/orchestrate.md |
-| Authorized independent PR queue | playbooks/autopilot-full.md |
-| Reviewed stack delivered for the user to land | playbooks/autopilot-stack.md |
-| Scoped continuation of previous work | playbooks/session-pickup.md |
 | Explicit pause or clean handoff | playbooks/pause-safely.md |
 | Multi-phase or multi-PR planning | playbooks/multi-phase-plan.md |
 | Requested worktree/simulator cleanup | playbooks/worktree-cleanup.md |

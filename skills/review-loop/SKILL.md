@@ -7,8 +7,6 @@ description: Use when Colton says "review loop", or asks to keep reviewing a cha
 
 You own the change. A fresh reviewer checks it each round. Fix what holds up, push back with evidence on what does not, and stop when a round finds nothing left to fix. The goal is the smallest change that meets the intent.
 
-This loop is the iterative review. For a one-pass review from several angles, use [interrogate](${CLAUDE_SKILL_DIR}/../interrogate/SKILL.md).
-
 ## Rounds
 
 - No round cap, by Colton's choice, unless he names one in the request. The round budget in [the execution reference](${CLAUDE_SKILL_DIR}/../../references/execution.md) does not apply to this loop. The guards in this section and the decision log replace it.
@@ -54,7 +52,7 @@ Give the reviewer:
 - One paragraph of intent, from the request, the commits, and the PR description.
 - The ranges. In round 1, base..head. In later rounds, both base..head and the last reviewed commit..head, plus the open ids.
 - The decision log and its rule that decided items stay decided.
-- The absolute path of [interrogate's rubric](${CLAUDE_SKILL_DIR}/../interrogate/references/rubric.md), resolved before you send it.
+- The absolute path of [the review rubric](${CLAUDE_SKILL_DIR}/../../references/review-rubric.md), resolved before you send it.
 - The rules for the reply. When the round runs through `delegate_task`, they start with "You are a delegated T3 task. Do not ask the user anything; return any question in your reply instead." Keep the repository read-only, run scratch scripts only as the rubric's Blast Radius section allows, and do not start subagents. Judge only lines in base..head, and label findings in other code `PRE-EXISTING`. Report every finding with severity (`blocker`, `should`, or `nit`), confidence, `file:line`, and evidence. In later rounds, mark each open id `resolved` or `still open: <reason>`. End with `VERDICT: APPROVE` when no blocker or should remains in base..head, otherwise `VERDICT: CHANGES`. A restructuring suggestion is a finding, not a reason to withhold approval.
 
 ## 4. Act on findings

@@ -5,7 +5,7 @@ description: "Vet a perf measurement (limiter, tuning, limits, errors, repeatabi
 
 # Benchmark checklist
 
-Use this when you produce a performance number: a PR's before and after, a regression claim, a hillclimb harness, or a library or config choice. [Explain the Number](${CLAUDE_SKILL_DIR}/../../references/principles/explain-the-number.md) says why. Answer each question below with evidence from a run, not from a guess about the code. [Tools by OS](#tools-by-os) lists the commands for each step.
+Use this when you produce a performance number: a PR's before and after, a regression claim, the harness for a sustained metric loop, or a library or config choice. [Explain the Number](${CLAUDE_SKILL_DIR}/../../references/principles/explain-the-number.md) says why. Answer each question below with evidence from a run, not from a guess about the code. [Tools by OS](#tools-by-os) lists the commands for each step.
 
 For a quick ballpark the user asked for, one run is enough. Still check questions 4 and 7, and say that it is one run. Skip the other questions unless that run looks wrong. A choice between options is never a ballpark.
 
@@ -85,4 +85,4 @@ Compiled languages without a runtime profiler, such as Rust, use the native samp
 ## How this fits the other perf material
 
 - The [Perf issue](${CLAUDE_SKILL_DIR}/../../playbooks/perf-issue.md) playbook finds and fixes slowness, and the performance mantras in its step 2 generate the fixes. This skill vets its baseline before the playbook plans from it, and every number after that.
-- The [Hillclimb](${CLAUDE_SKILL_DIR}/../../playbooks/hillclimb.md) playbook loops on one metric. For a perf metric, this skill vets its harness before the harness is frozen. The frozen harness then prints error counts and work counts of delivered results, so each keep-or-revert checks questions 4 and 7 for free. Its alternating runs, at least 5 per side with each run's value, the median, and the range, cover question 5.
+- A sustained loop on one perf metric, which the Perf issue playbook runs under [Autonomous run](${CLAUDE_SKILL_DIR}/../../playbooks/autonomous-run.md), uses this skill to vet its harness before the harness is frozen. The frozen harness then prints error counts and work counts of delivered results, so each keep-or-revert checks questions 4 and 7 for free. Its alternating runs, at least 5 per side with each run's value, the median, and the range, cover question 5.

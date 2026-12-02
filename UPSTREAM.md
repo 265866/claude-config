@@ -56,27 +56,28 @@ Anything not listed here is original to this profile.
 **Agents**
 
 - `agents/engineer.md` ← `agents/poteto-agent.md`
-- `agents/comment-reviewer.md` ← `agents/comment-sicko.md`
 
 **Renamed skills**
 
 - `skills/edit-prose/` ← `skills/unslop/`
-- `skills/review-comments/` ← `skills/no-comments/`
 
-**Merged skills**
+**Moved and merged files**
 
-- `skills/create-verification-skill/` ← `skills/create-verification-skill/`,
-  with `skills/maintain-verification-skill/` merged in as its Audit and maintain section
-- `skills/interrogate/references/rubric.md` ← `skills/interrogate/references/rubric.md`,
+- `references/review-rubric.md` ← `skills/interrogate/references/rubric.md`,
   with the proof ladder from `skills/blast-radius/` added as its Blast Radius section
+- `playbooks/investigation.md` ← `skills/poteto-mode/playbooks/investigation.md`,
+  with the output shapes of `skills/how/` and `skills/why/` written into it
+- `playbooks/pause-safely.md` ← `skills/poteto-mode/playbooks/pause-safely.md`,
+  with `skills/poteto-mode/playbooks/session-pickup.md` added as its Resume section
+- `skills/architect/` ← `skills/architect/`,
+  with the comparison steps of `skills/arena/` written into its Phase B
 
 **Skills with the same name upstream**
 
 These come from the skill of the same name under pstack's `skills/`:
 
-`architect`, `arena`, `benchmark-checklist`, `how`, `interrogate`,
-`recall`, `reflect`, `show-me-your-work`, `swarm`,
-`technical-writing`, `typescript-best-practices`, and `why`.
+`benchmark-checklist`, `recall`, `show-me-your-work`,
+`technical-writing`, and `typescript-best-practices`.
 
 **Principles**
 
@@ -106,11 +107,11 @@ A later sync recommends skipping them and their upstream changes.
 - `skills/tdd/`.
   Its essentials moved into step 5 of `playbooks/bug-fix.md`, and `rules/toolchains.md` already asks for a failing regression test first.
 - `skills/teach/`.
-  It repeated what `how` and `why` already cover for explanations.
+  It repeated what `playbooks/investigation.md` covers for explanations.
 - `skills/blast-radius/`.
-  Its proof ladder moved into interrogate's rubric, which every interrogate and review-loop reviewer reads.
+  Its proof ladder moved into the review rubric, now `references/review-rubric.md`, which every review-loop reviewer reads.
 - `skills/maintain-verification-skill/`.
-  It was merged into `skills/create-verification-skill/`.
+  It was merged into `skills/create-verification-skill/`, which was later removed too.
 - `automations/benny/`, ported as `automations/issue-workflows/`,
   `skills/triage-issue-reports/`, and `skills/reproduce-and-fix-issues/`.
   They need a Slack harness and configuration that this profile does not have.
@@ -121,6 +122,31 @@ A later sync recommends skipping them and their upstream changes.
 - `skills/principle-guard-the-context-window/`.
   It restated `references/execution.md`, which owns delegation and worker scope.
   Its two rules found nowhere else moved there, under Ordinary delegation and Worker contract.
+
+The 2026-12 slimming removed the following. Request logs from 2026-09-18 to 2026-12-01 showed each was rarely or never used, and each cost menu or instruction text in every session.
+
+- `skills/how/` and `skills/why/`.
+  One call in 75 days. Their output shapes and evidence rules now live in `playbooks/investigation.md` steps 3 to 5.
+- `skills/interrogate/`.
+  Never called; review-loop is the review the user asks for. Its rubric moved to `references/review-rubric.md`.
+- `skills/arena/`.
+  A user-only skill that was never invoked. Architect's Phase B keeps its comparison steps for design candidates.
+- `skills/swarm/`.
+  Three calls in 75 days. `references/execution.md` already owns partitioned workers and coverage.
+- `skills/reflect/`.
+  A user-only skill that was never invoked. CLAUDE.md's retrospective trigger keeps its approval rule.
+- `skills/review-comments/` and `agents/comment-reviewer.md`, ported as renames of `no-comments` and `comment-sicko`.
+  One call in 75 days. CLAUDE.md's comment rules and clean-code cover comments and suppressions.
+- `skills/create-verification-skill/`, with `maintain-verification-skill` merged in.
+  Never called. control-ui and control-cli build the harnesses it would have generated.
+- `playbooks/eval.md`, `playbooks/runtime-forensics.md`, `playbooks/trace-forensics.md`, `playbooks/visual-parity.md`, `playbooks/authoring-a-skill.md`, and `playbooks/refactoring.md`.
+  Rarely read. Investigation and Perf issue cover diagnosis, author-skill covers skill work, and Feature now carries refactoring's pin-prove-revert rules. Visual-parity's baseline rules and eval's blinding rules were dropped.
+- `playbooks/hillclimb.md`.
+  Rarely read. Perf issue now says how to run its fix steps as a sustained loop under Autonomous run. Loops on non-performance metrics were dropped.
+- `playbooks/autopilot-full.md` and `playbooks/autopilot-stack.md`.
+  Rarely read; full-send and Orchestrate cover PR queues and stacks. Their withdrawal rules moved into `playbooks/orchestrate.md`.
+- `playbooks/session-pickup.md`.
+  Its steps moved into the Resume section of `playbooks/pause-safely.md`.
 
 ## Related projects and sources
 

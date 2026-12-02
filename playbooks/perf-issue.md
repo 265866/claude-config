@@ -3,9 +3,9 @@
 **You own the measurement story. Plan, review, verify the numbers.** Tie every fix to a measurement. Don't read source instead of measuring.
 
 1. Capture a baseline trace via the matching control skill. The trace explains where the time goes. Take the initial baseline number from separate untraced runs, and vet it, and each later number, with the **benchmark-checklist** skill. Record the target: the user's number, or the point where the complaint no longer reproduces on the baseline workload.
-2. `how` to ground hypotheses. Don't claim a perf ceiling without running it first.
+2. Trace the code on the measured path, as step 3 of [Investigation](investigation.md) describes, to ground hypotheses. Don't claim a perf ceiling without running it first.
    Try the performance mantras in order, from most to least effective. A mantra earns an attempt only when the trace shows its signal. Keep a verified win even when it misses the target, and revert an attempt that is not a verified win. Take a new trace before you judge the next mantra's signal. Stop when the combined result meets the target. If it still misses the target after the last mantra with a signal, report that, with the result and its limiter.
-   1. **Don't do it.** Stop work whose result nothing uses, rather than making it cheaper. The trace shows what's slow, never that it's deletable, so this one also needs the `how` pass to show that nothing uses the result.
+   1. **Don't do it.** Stop work whose result nothing uses, rather than making it cheaper. The trace shows what's slow, never that it's deletable, so this one also needs the code trace above to show that nothing uses the result.
    2. **Do it, but don't do it again.** Cache repeated work on identical inputs, and name what invalidates the cache.
    3. **Do it less.** Batch small operations that each pay a fixed overhead, or prune the input.
    4. **Do it later.** Defer work until its result is first used.
@@ -17,6 +17,6 @@
 4. Parse and compare the artifacts (JSON to sqlite, diff). "Inconclusive" or wrong-surface is not a pass. Flag it.
 5. Run **Opening a PR** only when creation is explicitly requested or approved, and cite the measurement in its description. Otherwise deliver the verified local result and measurements.
 
-For sustained improvement against a metric rather than a one-off fix, use the Hillclimb playbook (`playbooks/hillclimb.md`).
+For sustained improvement of one metric rather than a one-off fix, run step 2 and step 3 as a loop under [Autonomous run](autonomous-run.md), with the target as its exit condition. Try one attempt at a time on a frozen harness, keep or revert each by step 3's verified-win rule, and log every attempt, kept or reverted, through the **show-me-your-work** skill.
 
 **Reply:** after anything waiting on the user, lead with whether the recorded target was met and the **benchmark-checklist** verdict. Then give the baseline and post-fix numbers with run count, range, and limiter per **benchmark-checklist**, the delta, and the artifact path.
