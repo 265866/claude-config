@@ -15,6 +15,12 @@ Ask for whatever is missing before researching:
 - **Quantity.** One, or how many.
 - **Handoff.** Pickup or local meetup, which picks the footer.
 
+**Home area** is the user's city and its combined sales-tax rate, read from
+[home-area.md](${CLAUDE_SKILL_DIR}/../../local/home-area.md). The profile repo is public and
+`local/` is untracked, so the city appears nowhere else in this skill. When the file is missing,
+ask the user for the city, look up its combined rate, and save both there with the rate's source
+and date. `{city}` below stands for that city.
+
 **Cost per unit** is optional and feeds only the price script. Ask for one all-in number that
 already folds in freight, pallet fees, and storage, not an itemized buy.
 
@@ -46,9 +52,9 @@ price the listing quotes.
   account's selected store. When that store is not near {city}, have it read a nearby store's
   price from the page's store-availability list without selecting that store, or report the store
   shown and tell the user.
-- Take the shelf price for a store near {city}, then add sales tax. {city}'s combined rate
-  is {rate} (salestaxhandbook.com, 2026). Recheck it against the California CDTFA rate lookup when a
-  listing date is far from 2026, because district taxes change.
+- Take the shelf price for a store near {city}, then add the home area's combined sales-tax rate.
+  Recheck the rate against the state's official rate lookup when its saved date is more than a year
+  before the listing, because district taxes change, and update the file.
 - When the item is discontinued or has no live retail page, say so and anchor on the nearest
   current equivalent, naming what you substituted.
 
