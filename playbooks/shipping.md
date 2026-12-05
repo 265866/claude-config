@@ -35,8 +35,24 @@ Independently verify a green stack, then land only its contiguous approved and v
     - **A person or another change.** Report it and continue.
 
     After a landing, act only on the remaining upper PRs below the lowest PR a resume mark holds. Restack them when the task created their branches and nobody else has pushed to them, using `--force-with-lease=<branch>:<sha you last pushed to it>`, and report it. When someone else has pushed to a branch the task created, update it by merging and push fast-forward commits. Restacking a branch the user authored and handed over follows babysit step 5. For a branch someone else owns, prepare the update and obtain approval unless the landing grant already covers it. When a remaining upper PR needs a retarget, authorize it as step 6 does: directly when the task owns the PR, otherwise under the landing grant when it covers the retarget, or prepare it and ask. Repeat from step 4 for the new bottom PR unless a resume mark holds it, returning to steps 2 and 3 when step 5 voids its verdict; when a mark holds it, stop the landing there and report that PR as held. Stop at the first unit that stays failed, stale, blocked or unapproved after steps 2 through 5 and step 9's recovery fix what is in scope; do not skip upward. Landing a PR under step 1's fix-carrying exception is not skipping upward.
-11. Reconcile receipts and report landed versus merge-ready/unverified work, the next unverified PR, and what verifying it would take. Keep the local ledger and decision trail accurate. Mark each landing record resolved where it is kept once its head check and any landed-diff verification (for a recorded defect, instead step 1's confirmation at the current trunk head that it is gone) and step 10 have passed. Remove each landing-record pointer step 9 wrote once the ledger or note it names holds no unresolved landing record, leave every other pointer alone, and keep the ledger or note itself.
+11. Clean up each landed PR's branch as Branch cleanup below says. Reconcile receipts and report landed versus merge-ready/unverified work, the next unverified PR, and what verifying it would take. Keep the local ledger and decision trail accurate. Mark each landing record resolved where it is kept once its head check and any landed-diff verification (for a recorded defect, instead step 1's confirmation at the current trunk head that it is gone) and step 10 have passed. Remove each landing-record pointer step 9 wrote once the ledger or note it names holds no unresolved landing record, leave every other pointer alone, and keep the ledger or note itself.
+
+**Branch cleanup.** This runs after every authorized landing, and for any PR the task works on that merged another way, such as the user merging it. It needs no separate approval. Fetch with `--prune`. Clean up a merged PR's branch only when all of these hold:
+
+- The task created the branch, or the user authored it and handed it over.
+- It is not the default branch, a protected branch, or a long-lived branch such as `develop` or `release/*`.
+- `gh pr view` shows the PR merged at the head step 9 verified, or, for a PR merged another way, at a head the task pushed or verified.
+- `gh pr list --base <branch> --state open` lists no open PR. Name any PR it lists in the report.
+
+Work in this order.
+
+1. When this session runs in the main checkout and that checkout holds the branch, switch it to the default branch and fast-forward it.
+2. When this session runs in the task's own worktree and that worktree holds the branch, detach it at `origin/<default>` and leave the worktree for the user.
+3. Remove the task's other worktrees that hold the branch, as steps 2 through 4 of [worktree cleanup](worktree-cleanup.md) say.
+4. Delete the branch in the PR's head repository, which may be a fork. A branch already gone, for example through the repository's automatic head-branch deletion, counts as deleted. Delete it locally with `git branch -D` only when its tip is the merged head and no worktree you kept holds it, because a squash merge leaves it unmerged in local history.
+
+Leave the branches of PRs that did not merge, branches someone else owns, branches a resume mark holds, and any checkout that holds other work. Report each branch and worktree you deleted or left.
 
 This playbook reads and changes a stack with Git and `gh` alone. Record the stack's real branch/base/PR relationships, as step 1 reads them, in the run's ledger. For an orchestrate program, they go in `units.tsv`.
 
-**Reply.** Verified stack order and heads, landed PRs with real links, receipts used, patch-equivalence evidence if reused, and exact blocked or remaining actions.
+**Reply.** Verified stack order and heads, landed PRs with real links, receipts used, patch-equivalence evidence if reused, branches and worktrees deleted or left, and exact blocked or remaining actions.
