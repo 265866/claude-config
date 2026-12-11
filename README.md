@@ -127,6 +127,44 @@ Pass `--profile <name>` before the command, for example `agent-chrome.ts --profi
 Without it the skill uses `default`.
 In the VM, profiles live in `C:\agent-chrome\profiles\<name>`. On another machine, `default` keeps the folder above and named profiles live beside it in `agent-chrome-profiles\<name>`.
 
+## Codex
+
+The same profile also drives [OpenAI Codex CLI](https://github.com/openai/codex).
+Install Codex with its official installer:
+
+```bash
+curl -fsSL https://chatgpt.com/codex/install.sh | sh    # Linux and macOS
+```
+
+```powershell
+irm https://chatgpt.com/codex/install.ps1 | iex         # Windows
+```
+
+Then run the sync, and run it again after every pull. The sync-profile skill does that on each machine.
+
+```bash
+bun ~/.claude/tools/codex/sync.ts            # add --dry-run to see the plan first
+```
+
+`tools/codex/sync.ts` manages these files and leaves everything else in them alone:
+
+- `~/.codex/AGENTS.md`: a short Codex adapter preamble, then `CLAUDE.md`, then `rules/*.md`.
+  The preamble maps Claude Code's tool names to Codex's and says where the profile root is.
+- `~/.agents/skills/<name>`: a link to each skill in `skills/`, a symlink on Linux and macOS and a directory junction on Windows.
+  It removes only links it owns and reports a real folder or another tool's link instead of replacing it.
+- `~/.codex/agents/*.toml`: the agents in `agents/`, as Codex custom agents.
+- `~/.codex/hooks.json`: the blocked-fetch reminder from `hooks/`, through `tools/codex/blocked-fetch-hook.ts`.
+- `~/.codex/config.toml`: only the model, provider, approval, sandbox, instruction-size, skill-description, catalog, and hook-trust keys.
+  Codex's own entries, such as trusted projects, stay.
+- `~/.codex/model-catalog.json`: only while the installed Codex does not bundle gpt-6.3-astra.
+  It is that Codex's own bundled catalog plus the gpt-6.3-astra entry pinned in `tools/codex/gpt-6.3-astra.json` from tag `rust-v0.177.2`.
+
+It refuses to overwrite a hand-written `AGENTS.md`, `hooks.json`, or agent file, and exits 1 when it left such a conflict.
+
+Codex talks to Taproot at `http://100.127.97.59:8317/v1`, the same gateway `settings.json` gives Claude Code, with gpt-6.3-astra at xhigh effort.
+Taproot authorizes by Tailscale device, so the bearer token in `config.toml` is a placeholder and not a secret.
+Web search and compaction also go through Taproot.
+
 ## Sync between machines
 
 After you change a skill or an instruction on `main`, check for changes you did not mean to keep:
