@@ -36,6 +36,8 @@ but `.gitignore` keeps them out of the repo.
   Other machines hand those runs to that machine through T3 Code and need no Chrome.
   See [Agent Chrome](#agent-chrome).
   When `AGENT_CHROME_HOST` names a Linux machine instead, also install `xdotool` there so that Chrome stays minimized.
+- [Xcode](https://developer.apple.com/xcode/) on a Mac, signed in with an Apple ID,
+  for the control-ios skill, which drives an iPhone or iPad plugged in by USB.
 - [tmux](https://github.com/tmux/tmux/wiki/Installing), for driving terminal apps
 
 ## Install
