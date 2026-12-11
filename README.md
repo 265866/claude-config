@@ -156,8 +156,10 @@ bun ~/.claude/tools/codex/sync.ts            # add --dry-run to see the plan fir
 - `~/.codex/hooks.json`: the blocked-fetch reminder from `hooks/`, through `tools/codex/blocked-fetch-hook.ts`.
 - `~/.codex/config.toml`: only the model, provider, approval, sandbox, instruction-size, skill-description, catalog, and hook-trust keys.
   Codex's own entries, such as trusted projects, stay.
-- `~/.codex/model-catalog.json`: only while the installed Codex does not bundle gpt-6.3-astra.
-  It is that Codex's own bundled catalog plus the gpt-6.3-astra entry pinned in `tools/codex/gpt-6.3-astra.json` from tag `rust-v0.177.2`.
+- `~/.codex/model-catalog.json`: the installed Codex catalog with Astra's default effort set to `xhigh` for clients such as T3 Code.
+  If Codex lacks GPT-6.3 Astra, the sync adds the entry from `rust-v0.177.2`.
+  Once Codex includes Astra, the sync uses the bundled entry. It drops the catalog override when the bundled effort also matches.
+  An existing catalog configured at another path takes precedence.
 
 It refuses to overwrite a hand-written `AGENTS.md`, `hooks.json`, or agent file, and exits 1 when it left such a conflict.
 

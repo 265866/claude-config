@@ -19,6 +19,7 @@ import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 
 // Codex 0.177.1 reads these files; see README.md (Codex) for what each one does.
 export const MODEL = "gpt-6.3-astra";
+const EFFORT = "xhigh";
 export const PROVIDER_ID = "taproot";
 export const PROVIDER = {
   name: "Taproot",
@@ -342,23 +343,31 @@ export type CatalogDecision =
   | { action: "remove"; detail: string; warn: boolean }
   | { action: "skip"; detail: string };
 
-// model_catalog_json replaces Codex's bundled catalog (core/src/config/mod.rs, `model_catalog`), so
-// the file is the installed binary's own bundled catalog with the pinned model added in front.
+function withPinnedModel(bundled: Catalog, pinned: CatalogModel): Catalog {
+  const priorities = bundled.models.map((m) => m.priority).filter((n): n is number => typeof n === "number");
+  const model = { ...pinned, priority: priorities.length ? Math.min(...priorities) - 1 : 0 };
+  return { ...bundled, models: [model, ...bundled.models] };
+}
+
+// T3 reads the per-model default from Codex's model/list, independently of the CLI effort.
 export function decideCatalog(codex: CodexInfo | undefined, pinned: PinnedModel): CatalogDecision {
   if (!codex) return { action: "skip", detail: "codex was not found, so the catalog was left as it is" };
   const slug = pinned.model.slug;
-  if (codex.bundled.models.some((m) => m.slug === slug)) {
-    return { action: "remove", detail: `codex ${codex.version} already bundles ${slug}`, warn: false };
+  const bundled = codex.bundled.models.find((m) => m.slug === slug);
+  if (bundled) {
+    if (bundled.default_reasoning_level === EFFORT) {
+      return { action: "remove", detail: `codex ${codex.version} already defaults ${slug} to ${EFFORT}`, warn: false };
+    }
+    const models = codex.bundled.models.map((m) => m === bundled ? { ...m, default_reasoning_level: EFFORT } : m);
+    return { action: "install", catalog: { ...codex.bundled, models }, detail: `using bundled ${slug} at ${EFFORT}` };
   }
   const minimum = pinned.model.minimal_client_version;
   if (minimum && compareVersions(codex.version, minimum) < 0) {
     return { action: "remove", detail: `codex ${codex.version} is older than ${minimum}, which ${slug} needs; update codex`, warn: true };
   }
-  const priorities = codex.bundled.models.map((m) => m.priority).filter((n): n is number => typeof n === "number");
-  const model = { ...pinned.model, priority: priorities.length ? Math.min(...priorities) - 1 : 0 };
   return {
     action: "install",
-    catalog: { ...codex.bundled, models: [model, ...codex.bundled.models] },
+    catalog: withPinnedModel(codex.bundled, { ...pinned.model, default_reasoning_level: EFFORT }),
     detail: `codex ${codex.version} lacks ${slug}; added it from ${pinned.tag}`,
   };
 }
@@ -452,7 +461,7 @@ export type ManagedConfig = {
 export function mergeConfig(existing: Table, managed: ManagedConfig): Table {
   const config = structuredClone(existing);
   config.model = MODEL;
-  config.model_reasoning_effort = "xhigh";
+  config.model_reasoning_effort = EFFORT;
   config.model_context_window = 872000n;
   config.model_provider = PROVIDER_ID;
   config.approval_policy = "never";
@@ -490,7 +499,38 @@ export function stringifyConfig(config: Table): string {
   return stringifyToml(config, TOML_WRITE);
 }
 
-function syncConfig(paths: Paths, managed: ManagedConfig, w: Writer): void {
+function syncCatalog(paths: Paths, existing: Table, codex: CodexInfo | undefined, pinned: PinnedModel, w: Writer): ManagedConfig["catalog"] {
+  const catalog: ManagedConfig["catalog"] = { action: "keep", path: paths.catalog };
+  if (existing.model_catalog_json && existing.model_catalog_json !== paths.catalog) {
+    w.note("warn", paths.configToml, "preserved a custom model_catalog_json. The model picker uses its effort defaults");
+    return catalog;
+  }
+  if (codex && existsSync(paths.catalog)) {
+    const contents = readFileSync(paths.catalog, "utf8");
+    // The first sync wrote no marker. Only adopt its exact output.
+    if (!contents.startsWith(`{\n  "_generated_by": "${GENERATED_BY}",`) &&
+        contents !== JSON.stringify(withPinnedModel(codex.bundled, pinned.model), null, 2) + "\n") {
+      w.note("conflict", paths.catalog, "unrecognized model catalog. Left the file and config setting alone");
+      return catalog;
+    }
+  }
+  const decision = decideCatalog(codex, pinned);
+  if (decision.action === "install") {
+    w.file(paths.catalog, `${JSON.stringify({ _generated_by: GENERATED_BY, ...decision.catalog }, null, 2)}\n`);
+    w.note("note", paths.catalog, decision.detail);
+    catalog.action = "set";
+  } else if (decision.action === "remove") {
+    w.remove(paths.catalog, decision.detail);
+    if (decision.warn) w.note("warn", paths.catalog, decision.detail);
+    catalog.action = "clear";
+  } else {
+    w.note("warn", paths.catalog, decision.detail);
+  }
+
+  return catalog;
+}
+
+function syncConfig(paths: Paths, opts: SyncOptions, pinned: PinnedModel, projectDocMaxBytes: number, hookTrust: ManagedConfig["hookTrust"], w: Writer): void {
   let existing: Table = {};
   if (existsSync(paths.configToml)) {
     try {
@@ -500,7 +540,8 @@ function syncConfig(paths: Paths, managed: ManagedConfig, w: Writer): void {
       return;
     }
   }
-  const merged = mergeConfig(existing, managed);
+  const catalog = syncCatalog(paths, existing, opts.codex, pinned, w);
+  const merged = mergeConfig(existing, { projectDocMaxBytes, catalog, hooksPath: paths.hooksJson, hookTrust });
   // Rewriting drops comments, so an unchanged config is left byte for byte.
   if (existsSync(paths.configToml) && stringifyConfig(merged) === stringifyConfig(existing)) {
     w.note("unchanged", paths.configToml);
@@ -519,21 +560,7 @@ export function sync(opts: SyncOptions, pinned: PinnedModel = loadPinnedModel())
   syncAgents(opts, paths, w);
   const hookTrust = syncHooks(opts, paths, w);
 
-  const decision = decideCatalog(opts.codex, pinned);
-  const catalog = { action: "keep" as "set" | "clear" | "keep", path: paths.catalog };
-  if (decision.action === "install") {
-    w.file(paths.catalog, `${JSON.stringify(decision.catalog, null, 2)}\n`);
-    w.note("note", paths.catalog, decision.detail);
-    catalog.action = "set";
-  } else if (decision.action === "remove") {
-    w.remove(paths.catalog, decision.detail);
-    if (decision.warn) w.note("warn", paths.catalog, decision.detail);
-    catalog.action = "clear";
-  } else {
-    w.note("warn", paths.catalog, decision.detail);
-  }
-
   const projectDocMaxBytes = Math.ceil((agentsBytes + PROJECT_DOC_ALLOWANCE) / 4096) * 4096;
-  syncConfig(paths, { projectDocMaxBytes, catalog, hooksPath: paths.hooksJson, hookTrust }, w);
+  syncConfig(paths, opts, pinned, projectDocMaxBytes, hookTrust, w);
   return w.actions;
 }

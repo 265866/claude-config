@@ -26,6 +26,7 @@ const pinned = loadPinnedModel();
 const bundled: Catalog = { models: [{ slug: "gpt-6.2-astra", priority: 2 }, { slug: "gpt-6.2-sol", priority: 1 }] };
 const codex0177_1: CodexInfo = { version: "0.177.1", bundled };
 const codex0177_2: CodexInfo = { version: "0.177.2", bundled: { models: [{ ...pinned.model, priority: 1 }, ...bundled.models] } };
+const nativeXhigh: CodexInfo = { version: "0.177.2", bundled: { models: [{ ...pinned.model, default_reasoning_level: "xhigh" }] } };
 
 let home: string;
 let profile: string;
@@ -37,8 +38,8 @@ function write(file: string, content: string): void {
   writeFileSync(file, content);
 }
 
-function run(codex: CodexInfo | undefined = codex0177_1, dryRun = false): Action[] {
-  return sync({ profileRoot: profile, codexHome, agentsSkillsDir: agentsSkills, platform: process.platform, codex, dryRun }, pinned);
+function run(codex: CodexInfo | null = codex0177_1, dryRun = false): Action[] {
+  return sync({ profileRoot: profile, codexHome, agentsSkillsDir: agentsSkills, platform: process.platform, codex: codex ?? undefined, dryRun }, pinned);
 }
 
 const kinds = (actions: Action[], kind: Action["kind"]) => actions.filter((a) => a.kind === kind).map((a) => a.path);
@@ -288,7 +289,8 @@ describe("model catalog", () => {
 
   test("decisions by installed version and bundled catalog", () => {
     expect(decideCatalog(codex0177_1, pinned).action).toBe("install");
-    expect(decideCatalog(codex0177_2, pinned).action).toBe("remove");
+    expect(decideCatalog(codex0177_2, pinned).action).toBe("install");
+    expect(decideCatalog(nativeXhigh, pinned).action).toBe("remove");
     const old = decideCatalog({ version: "0.176.3", bundled }, pinned);
     expect(old).toMatchObject({ action: "remove" });
     expect(old.detail).toContain("older than 0.177.0");
@@ -301,31 +303,64 @@ describe("model catalog", () => {
     expect(decision.catalog.models.map((m) => m.slug)).toEqual(["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol"]);
     expect(decision.catalog.models[0].priority).toBe(0);
     expect(decision.catalog.models[0].max_context_window).toBe(872000);
+    expect(decision.catalog.models[0].default_reasoning_level).toBe("xhigh");
+    expect(pinned.model.default_reasoning_level).toBe("low");
     expect(pinned.tag).toBe("rust-v0.177.2");
   });
 
-  test("on for 0.177.1, off once codex bundles the model, kept when codex is missing", () => {
+  test("prefer the installed Astra entry and override only its effort for model pickers", () => {
+    const decision = decideCatalog(codex0177_2, pinned);
+    if (decision.action !== "install") throw new Error("expected install");
+    expect(decision.catalog.models).toEqual([
+      { ...codex0177_2.bundled.models[0], default_reasoning_level: "xhigh" },
+      ...bundled.models,
+    ]);
+    expect(codex0177_2.bundled.models[0].default_reasoning_level).toBe("low");
+  });
+
+  test("keep the catalog when Codex is missing and remove it once its defaults match", () => {
     const catalog = join(codexHome, "model-catalog.json");
     run(codex0177_1);
     expect(JSON.parse(readFileSync(catalog, "utf8")).models[0].slug).toBe("gpt-6.3-astra");
     expect(config().model_catalog_json).toBe(catalog);
 
-    run(undefined);
+    const missing = run(null);
+    expect(kinds(missing, "warn")).toContain(catalog);
+    expect(kinds(missing, "write")).toEqual([]);
     expect(existsSync(catalog)).toBe(true);
     expect(config().model_catalog_json).toBe(catalog);
 
-    const actions = run(codex0177_2);
+    const actions = run(nativeXhigh);
     expect(kinds(actions, "remove")).toEqual([catalog]);
     expect(existsSync(catalog)).toBe(false);
     expect(config().model_catalog_json).toBeUndefined();
     expect(config().model).toBe("gpt-6.3-astra");
   });
+
+  test("a hand-written catalog at the managed path survives replacement and removal", () => {
+    const catalog = join(codexHome, "model-catalog.json");
+    const custom = '{"models":[{"slug":"mine"}]}';
+    write(catalog, custom);
+    for (const version of [codex0177_1, codex0177_2, nativeXhigh]) {
+      expect(kinds(run(version), "conflict")).toContain(catalog);
+      expect(readFileSync(catalog, "utf8")).toBe(custom);
+      expect(config().model_catalog_json).toBeUndefined();
+    }
+  });
+
+  test("upgrades the original pinned catalog without a generation marker", () => {
+    const catalog = join(codexHome, "model-catalog.json");
+    write(catalog, JSON.stringify({ models: [{ ...pinned.model, priority: 0 }, ...bundled.models] }, null, 2) + "\n");
+    expect(kinds(run(), "write")).toContain(catalog);
+    expect(JSON.parse(readFileSync(catalog, "utf8")).models[0].default_reasoning_level).toBe("xhigh");
+  });
 });
 
-test("a catalog the user configured elsewhere survives, and a bundled model is silent", () => {
+test("a catalog the user configured elsewhere takes precedence", () => {
   write(join(codexHome, "config.toml"), `model_catalog_json = "/opt/my-catalog.json"\n`);
   const actions = run(codex0177_2);
   expect(config().model_catalog_json).toBe("/opt/my-catalog.json");
+  expect(kinds(actions, "warn")).toContain(join(codexHome, "config.toml"));
   expect(actions.filter((a) => a.path === join(codexHome, "model-catalog.json"))).toEqual([]);
 });
 
