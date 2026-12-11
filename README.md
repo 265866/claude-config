@@ -62,6 +62,12 @@ git checkout -f main
 > `git checkout -f` replaces your local `CLAUDE.md`, `settings.json`, and any other tracked file.
 > Untracked runtime files stay as they are.
 
+On any machine other than the MacBook, leave out the control-ios skill, which only works with a device plugged into the Mac:
+
+```bash
+git -C ~/.claude sparse-checkout set --no-cone '/*' '!/skills/control-ios/'
+```
+
 The `tools/workflow/watch-pr` tool installs the workflow dependencies the first time it runs.
 To run the tests or typecheck before that, install them first:
 
