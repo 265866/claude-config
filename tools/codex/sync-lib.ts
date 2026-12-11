@@ -430,7 +430,7 @@ export function hookTrustEntries(hooksPath: string, file: HooksFile): Map<string
 
 function syncHooks(opts: SyncOptions, paths: Paths, w: Writer): Map<string, string> | undefined {
   const file = buildHooksFile(opts.profileRoot, opts.platform);
-  if (!ownedOrAbsent(paths.hooksJson, file.description, w)) return undefined;
+  if (!ownedOrAbsent(paths.hooksJson, JSON.stringify(file.description), w)) return undefined;
   w.file(paths.hooksJson, `${JSON.stringify(file, null, 2)}\n`);
   return hookTrustEntries(paths.hooksJson, file);
 }
