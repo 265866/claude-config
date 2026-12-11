@@ -267,12 +267,16 @@ For each change in a commit, decide together whether it fits this profile.
       factual claims, commands, links, and the profile's writing rules.
     - The user's port and skip decisions are settled.
       Reviewers check that what landed is consistent, not whether it should have landed.
-    - Fix every finding that holds up, in one commit per round.
+    - Fix every material finding that holds up, in one commit per round.
+      Follow all of the review-loop skill's rules except its reviewer count, round cap, and squash:
+      materiality, fix-on-fix chains (shrink the earlier fix, and send a second hop to the user),
+      the size tripwire, and the nit batch, whose check uses one reviewer and runs before step 11.
       A fix that would change what the user decided goes to the user first.
     - Start a new round of fresh reviewers on the updated diff.
       Give them the earlier findings and the fix commits,
       so they confirm the fixes hold and don't reopen settled points.
-    - Stop when a round finds nothing to fix.
+    - Stop when a round finds no material finding to fix.
+      Use this loop only for an upstream sync. Other profile changes use the review-loop skill.
       This sync loop is separate from the review-loop skill, and it has no round limit, by the user's choice,
       so the round budget in `references/execution.md` does not apply to it.
 

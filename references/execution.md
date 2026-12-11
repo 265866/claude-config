@@ -36,7 +36,7 @@ For migrations, prove a pilot before expanding to dependent waves. Run per-unit 
 
 Run the real checker, inspect failures, repair the authorized defect, and check again. Define success, failed verification, missing prerequisites, no progress, and maximum rounds before starting.
 
-Independent review remains a separate fresh stage when required. A failed check is evidence for a targeted repair of its cause, including a cause outside the original diff that blocks the goal. It does not justify unrelated changes. Domain limits such as architect's single candidate retry remain binding even when a general pattern supports retries.
+Independent review remains a separate fresh stage when required. A review that repeats until a reviewer approves follows the [review-loop](../skills/review-loop/SKILL.md) skill's rules on materiality, fix-on-fix chains, nits, and the size tripwire, whatever runs it, and each reviewer's brief carries that skill's rating lines. A failed check is evidence for a targeted repair of its cause, including a cause outside the original diff that blocks the goal. It does not justify unrelated changes. Domain limits such as architect's single candidate retry remain binding even when a general pattern supports retries.
 
 Stop when the condition is met, evidence cannot resolve the next step, ownership would change, or the budget is exhausted. Preserve partial work and report its actual state. Timed wakes are not needed merely because this computation repeats.
 
